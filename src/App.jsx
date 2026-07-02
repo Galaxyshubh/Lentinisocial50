@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
-const CAFE_NAME = "Table & Bean";
+const CAFE_NAME = "Lentinisocial50";
 const CURRENCY = "₹";
 
 const INK = "#2A1B12";
