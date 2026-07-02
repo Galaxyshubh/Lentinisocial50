@@ -1,0 +1,514 @@
+import { useState, useEffect, useCallback } from "react";
+import {
+  Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
+  ArrowLeft, CreditCard, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
+} from "lucide-react";
+import { supabase } from "./supabaseClient";
+
+const CAFE_NAME = "Table & Bean";
+const CURRENCY = "₹";
+
+const INK = "#2A1B12";
+const PAPER = "#F1E8D6";
+const COPPER = "#BB5B29";
+const SAGE = "#6E7F5C";
+const CLAY = "#9C3D34";
+const GOLD = "#C9A15B";
+const FADE = "#8A8371";
+
+const STATUS_META = {
+  new: { label: "New", color: CLAY },
+  preparing: { label: "Preparing", color: COPPER },
+  ready: { label: "Ready", color: SAGE },
+  served: { label: "Served", color: FADE },
+};
+
+async function fetchMenu() {
+  const { data, error } = await supabase.from("menu_items").select("*").order("category");
+  if (error) { console.error(error); return []; }
+  return data.map((d) => ({ id: d.id, category: d.category, name: d.name, price: d.price, desc: d.description }));
+}
+
+async function fetchOrders() {
+  const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: true });
+  if (error) { console.error(error); return []; }
+  return data.map((d) => ({
+    id: d.id, table: d.table_number, items: d.items, subtotal: d.subtotal,
+    paymentMethod: d.payment_method, paymentStatus: d.payment_status, status: d.status,
+    customerName: d.customer_name, createdAt: new Date(d.created_at).getTime(),
+  }));
+}
+
+async function insertOrder(order) {
+  const { data, error } = await supabase.from("orders").insert([{
+    table_number: order.table, items: order.items, subtotal: order.subtotal,
+    payment_method: order.paymentMethod, payment_status: order.paymentStatus,
+    status: "new", customer_name: order.customerName,
+  }]).select().single();
+  if (error) throw error;
+  return data.id;
+}
+
+async function updateOrderRow(id, patch) {
+  const dbPatch = {};
+  if (patch.status) dbPatch.status = patch.status;
+  if (patch.paymentStatus) dbPatch.paymentStatus = patch.paymentStatus;
+  if (patch.paymentStatus) dbPatch.payment_status = patch.paymentStatus;
+  delete dbPatch.paymentStatus;
+  const { error } = await supabase.from("orders").update(dbPatch).eq("id", id);
+  if (error) console.error(error);
+}
+
+async function fetchTableCount() {
+  const { data, error } = await supabase.from("settings").select("value").eq("key", "table_count").single();
+  if (error || !data) return 12;
+  return Number(data.value);
+}
+
+async function saveTableCount(n) {
+  await supabase.from("settings").update({ value: n }).eq("key", "table_count");
+}
+
+function minutesAgo(ts, now) {
+  const m = Math.floor((now - ts) / 60000);
+  if (m <= 0) return "just now";
+  if (m === 1) return "1 min ago";
+  return `${m} min ago`;
+}
+
+function TopNav({ view, setView, table, setTable, tableCount }) {
+  const tabs = [
+    { id: "customer", label: "Preview menu", icon: Coffee },
+    { id: "kitchen", label: "Kitchen display", icon: ChefHat },
+    { id: "qr", label: "Table QR codes", icon: QrCode },
+  ];
+  return (
+    <div style={{ background: INK }} className="sticky top-0 z-30 px-3 py-2">
+      <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-2">
+        <span style={{ fontFamily: "Inter", color: GOLD }} className="text-[10px] uppercase tracking-widest mr-1 hidden sm:inline">Staff view</span>
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          const active = view === t.id;
+          return (
+            <button key={t.id} onClick={() => setView(t.id)}
+              style={{ background: active ? COPPER : "transparent", color: active ? "#fff" : PAPER, border: `1px solid ${active ? COPPER : "#4a3a2c"}`, fontFamily: "Inter" }}
+              className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full transition-colors">
+              <Icon size={13} /> {t.label}
+            </button>
+          );
+        })}
+        {view === "customer" && (
+          <select value={table} onChange={(e) => setTable(Number(e.target.value))}
+            style={{ fontFamily: "JetBrains Mono", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }}
+            className="ml-auto text-xs rounded-full px-3 py-1.5">
+            {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>Table {n}</option>
+            ))}
+          </select>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CustomerView({ table, menu, orders, now, refresh }) {
+  const [step, setStep] = useState("browse");
+  const [activeCat, setActiveCat] = useState(menu[0]?.category || "");
+  const [cart, setCart] = useState([]);
+  const [name, setName] = useState("");
+  const [placing, setPlacing] = useState(false);
+  const [payMethod, setPayMethod] = useState(null);
+  const [confirmedId, setConfirmedId] = useState(null);
+
+  useEffect(() => {
+    if (menu.length && !activeCat) setActiveCat(menu[0].category);
+  }, [menu, activeCat]);
+
+  const categories = [...new Set(menu.map((m) => m.category))];
+  const cartQty = (id) => cart.find((c) => c.itemId === id)?.qty || 0;
+  const addItem = (id) =>
+    setCart((prev) => {
+      const ex = prev.find((c) => c.itemId === id);
+      if (ex) return prev.map((c) => (c.itemId === id ? { ...c, qty: c.qty + 1 } : c));
+      return [...prev, { itemId: id, qty: 1 }];
+    });
+  const decItem = (id) =>
+    setCart((prev) => prev.map((c) => (c.itemId === id ? { ...c, qty: c.qty - 1 } : c)).filter((c) => c.qty > 0));
+
+  const detailed = cart.map((c) => ({ ...menu.find((m) => m.id === c.itemId), qty: c.qty })).filter((c) => c.id);
+  const subtotal = detailed.reduce((s, i) => s + i.price * i.qty, 0);
+  const totalCount = detailed.reduce((s, i) => s + i.qty, 0);
+
+  async function placeOrder(method) {
+    setPlacing(true);
+    try {
+      if (method === "online") await new Promise((r) => setTimeout(r, 1400));
+      const id = await insertOrder({
+        table,
+        items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+        subtotal, paymentMethod: method,
+        paymentStatus: method === "online" ? "paid" : "due",
+        customerName: name || null,
+      });
+      await refresh();
+      setConfirmedId(id);
+      setStep("confirm");
+      setCart([]);
+    } catch (e) {
+      alert("Couldn't place the order — check your Supabase connection and try again.");
+      console.error(e);
+    } finally {
+      setPlacing(false);
+    }
+  }
+
+  if (step === "confirm" && confirmedId) {
+    const live = orders.find((o) => o.id === confirmedId);
+    const status = live?.status || "new";
+    const steps = ["new", "preparing", "ready", "served"];
+    const idx = steps.indexOf(status);
+    return (
+      <div style={{ background: PAPER, minHeight: "100vh" }} className="px-4 py-8">
+        <div className="max-w-md mx-auto text-center">
+          <div style={{ background: SAGE }} className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+            <CheckCircle2 color="#fff" size={32} />
+          </div>
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Order placed</h2>
+          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">
+            Table {table} · {live?.paymentMethod === "online" ? "Paid online" : "Pay with cash at counter"}
+          </p>
+          <div className="mt-6 bg-white rounded-xl p-4 text-left" style={{ border: `1px solid ${GOLD}55` }}>
+            <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs mb-2 tracking-widest">
+              #{confirmedId.slice(-5).toUpperCase()}
+            </div>
+            {live?.items.map((i) => (
+              <div key={i.id} style={{ fontFamily: "Inter", color: INK }} className="flex justify-between text-sm py-1">
+                <span>{i.qty}× {i.name}</span>
+                <span style={{ fontFamily: "JetBrains Mono" }}>{CURRENCY}{i.price * i.qty}</span>
+              </div>
+            ))}
+            <div style={{ borderTop: `1px dashed ${GOLD}88`, fontFamily: "JetBrains Mono", color: INK }} className="flex justify-between text-sm font-semibold pt-2 mt-2">
+              <span style={{ fontFamily: "Inter" }}>Total</span>
+              <span>{CURRENCY}{live?.subtotal}</span>
+            </div>
+          </div>
+          <div className="mt-6 flex justify-between">
+            {steps.map((s, i) => (
+              <div key={s} className="flex-1 flex flex-col items-center">
+                <div style={{ background: i <= idx ? SAGE : "#e2d8c3", color: i <= idx ? "#fff" : FADE }} className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold">
+                  {i < idx ? <Check size={14} /> : i + 1}
+                </div>
+                <span style={{ fontFamily: "Inter", color: i <= idx ? INK : FADE }} className="text-[10px] mt-1 capitalize">{STATUS_META[s].label}</span>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => setStep("browse")} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="mt-8 w-full py-3 rounded-full text-sm font-medium">
+            Order more from Table {table}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "pay") {
+    return (
+      <div style={{ background: PAPER, minHeight: "100vh" }} className="px-4 py-6">
+        <div className="max-w-md mx-auto">
+          <button onClick={() => setStep("cart")} style={{ color: INK, fontFamily: "Inter" }} className="flex items-center gap-1 text-sm mb-4">
+            <ArrowLeft size={16} /> Back to cart
+          </button>
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-xl font-semibold mb-4">Choose payment</h2>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name (optional)" style={{ fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2.5 text-sm mb-4 bg-white" />
+          <button onClick={() => setPayMethod("online")} style={{ border: `2px solid ${payMethod === "online" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
+            <CreditCard color={COPPER} size={20} />
+            <div>
+              <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay online</div>
+              <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Card / UPI · confirmed instantly</div>
+            </div>
+          </button>
+          <button onClick={() => setPayMethod("cash")} style={{ border: `2px solid ${payMethod === "cash" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-6 text-left">
+            <Banknote color={SAGE} size={20} />
+            <div>
+              <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Cash at counter</div>
+              <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Pay when your order arrives</div>
+            </div>
+          </button>
+          <button disabled={!payMethod || placing} onClick={() => placeOrder(payMethod)} style={{ background: payMethod ? INK : "#c9bfa8", color: PAPER, fontFamily: "Inter" }} className="w-full py-3.5 rounded-full text-sm font-medium flex items-center justify-center gap-2">
+            {placing ? (<><Loader2 className="animate-spin" size={16} /> {payMethod === "online" ? "Processing payment…" : "Placing order…"}</>) : (`Place order · ${CURRENCY}${subtotal}`)}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "cart") {
+    return (
+      <div style={{ background: PAPER, minHeight: "100vh" }} className="px-4 py-6">
+        <div className="max-w-md mx-auto">
+          <button onClick={() => setStep("browse")} style={{ color: INK, fontFamily: "Inter" }} className="flex items-center gap-1 text-sm mb-4">
+            <ArrowLeft size={16} /> Back to menu
+          </button>
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-xl font-semibold mb-4">Your order · Table {table}</h2>
+          {detailed.length === 0 && <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm">Your cart is empty.</p>}
+          {detailed.map((item) => (
+            <div key={item.id} className="flex items-center justify-between bg-white rounded-xl p-3 mb-2" style={{ border: "1px solid #e2d8c3" }}>
+              <div>
+                <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-medium">{item.name}</div>
+                <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs">{CURRENCY}{item.price} each</div>
+              </div>
+              <div className="flex items-center gap-3">
+                <button onClick={() => decItem(item.id)} style={{ background: PAPER }} className="w-7 h-7 rounded-full flex items-center justify-center"><Minus size={14} color={INK} /></button>
+                <span style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-sm w-4 text-center">{item.qty}</span>
+                <button onClick={() => addItem(item.id)} style={{ background: COPPER }} className="w-7 h-7 rounded-full flex items-center justify-center"><Plus size={14} color="#fff" /></button>
+              </div>
+            </div>
+          ))}
+          {detailed.length > 0 && (
+            <>
+              <div style={{ fontFamily: "JetBrains Mono", color: INK, borderTop: `1px dashed ${GOLD}88` }} className="flex justify-between text-base font-semibold pt-3 mt-3">
+                <span style={{ fontFamily: "Inter" }}>Subtotal</span>
+                <span>{CURRENCY}{subtotal}</span>
+              </div>
+              <button onClick={() => setStep("pay")} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="w-full mt-5 py-3.5 rounded-full text-sm font-medium">
+                Proceed to payment
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ background: PAPER, minHeight: "100vh" }} className="pb-24">
+      <div style={{ background: INK }} className="px-4 pt-6 pb-8 text-center">
+        <div style={{ color: GOLD, fontFamily: "Inter" }} className="text-[10px] uppercase tracking-[0.2em] mb-1">Table {table}</div>
+        <h1 style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-3xl">{CAFE_NAME}</h1>
+        <p style={{ fontFamily: "Inter", color: "#c9bfa8" }} className="text-xs mt-1">Scan · Order · Relax. We'll bring it to your table.</p>
+      </div>
+      <div className="sticky top-0 z-10 flex gap-2 overflow-x-auto px-4 py-3" style={{ background: PAPER, borderBottom: `1px solid #e2d8c3` }}>
+        {categories.map((c) => (
+          <button key={c} onClick={() => setActiveCat(c)} style={{ background: activeCat === c ? COPPER : "#fff", color: activeCat === c ? "#fff" : INK, border: `1px solid ${activeCat === c ? COPPER : "#e2d8c3"}`, fontFamily: "Inter" }} className="text-xs font-medium px-4 py-2 rounded-full whitespace-nowrap">
+            {c}
+          </button>
+        ))}
+      </div>
+      <div className="max-w-md mx-auto px-4 mt-2">
+        {menu.filter((m) => m.category === activeCat).map((item) => {
+          const qty = cartQty(item.id);
+          return (
+            <div key={item.id} className="flex items-center justify-between bg-white rounded-xl p-3.5 mb-3" style={{ border: "1px solid #e2d8c3" }}>
+              <div className="pr-3">
+                <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">{item.name}</div>
+                <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-0.5">{item.desc}</div>
+                <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-sm mt-1">{CURRENCY}{item.price}</div>
+              </div>
+              {qty === 0 ? (
+                <button onClick={() => addItem(item.id)} style={{ border: `1.5px solid ${COPPER}`, color: COPPER, fontFamily: "Inter" }} className="px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap">Add +</button>
+              ) : (
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button onClick={() => decItem(item.id)} style={{ background: PAPER }} className="w-7 h-7 rounded-full flex items-center justify-center"><Minus size={14} color={INK} /></button>
+                  <span style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-sm w-4 text-center">{qty}</span>
+                  <button onClick={() => addItem(item.id)} style={{ background: COPPER }} className="w-7 h-7 rounded-full flex items-center justify-center"><Plus size={14} color="#fff" /></button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {totalCount > 0 && (
+        <button onClick={() => setStep("cart")} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="fixed bottom-4 left-4 right-4 max-w-md mx-auto py-3.5 rounded-full text-sm font-medium flex items-center justify-center gap-2 shadow-lg z-20">
+          <ShoppingCart size={16} /> View cart · {totalCount} item{totalCount > 1 ? "s" : ""} · {CURRENCY}{subtotal}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TicketCard({ order, now, onAdvance, onMarkPaid }) {
+  const meta = STATUS_META[order.status];
+  const next = { new: "preparing", preparing: "ready", ready: "served" }[order.status];
+  const nextLabel = { new: "Start preparing", preparing: "Mark ready", ready: "Mark served" }[order.status];
+  return (
+    <div style={{ background: "#fff", borderLeft: `5px solid ${meta.color}`, borderTop: "1px dashed #e2d8c3" }} className="rounded-lg p-3.5 mb-3 shadow-sm">
+      <div className="flex items-start justify-between">
+        <div>
+          <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-2xl font-bold leading-none">T{order.table}</div>
+          <div style={{ fontFamily: "Inter", color: FADE }} className="text-[11px] mt-1">#{order.id.slice(-5).toUpperCase()} · {minutesAgo(order.createdAt, now)}</div>
+        </div>
+        <span style={{ background: `${meta.color}1A`, color: meta.color, fontFamily: "Inter" }} className="text-[10px] font-semibold px-2 py-1 rounded-full uppercase tracking-wide">{meta.label}</span>
+      </div>
+      <div className="mt-2.5">
+        {order.items.map((i) => (
+          <div key={i.id} style={{ fontFamily: "Inter", color: INK }} className="text-sm flex justify-between py-0.5"><span>{i.qty}× {i.name}</span></div>
+        ))}
+      </div>
+      {order.customerName && <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-1.5">For {order.customerName}</div>}
+      <div className="flex items-center justify-between mt-3">
+        <span style={{ fontFamily: "Inter", color: order.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[11px] font-semibold">
+          {order.paymentMethod === "online" ? "Paid online" : order.paymentStatus === "paid" ? "Cash received" : "Cash due"}
+        </span>
+        {order.paymentMethod === "cash" && order.paymentStatus === "due" && (
+          <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">Mark cash received</button>
+        )}
+      </div>
+      {next && (
+        <button onClick={() => onAdvance(order.id, next)} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="w-full mt-3 py-2 rounded-full text-xs font-semibold">{nextLabel}</button>
+      )}
+    </div>
+  );
+}
+
+function KitchenView({ orders, now, refresh }) {
+  async function advance(id, status) {
+    await updateOrderRow(id, { status });
+    refresh();
+  }
+  async function markPaid(id) {
+    await updateOrderRow(id, { paymentStatus: "paid" });
+    refresh();
+  }
+  const cols = ["new", "preparing", "ready"];
+  const active = orders.filter((o) => o.status !== "served").sort((a, b) => a.createdAt - b.createdAt);
+  const servedToday = orders.filter((o) => o.status === "served").length;
+
+  return (
+    <div style={{ background: "#EDE3D0", minHeight: "100vh" }} className="p-4">
+      <div className="max-w-6xl mx-auto">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h1 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl">Kitchen display</h1>
+            <p style={{ fontFamily: "Inter", color: FADE }} className="text-xs">{active.length} active · {servedToday} served · updates live</p>
+          </div>
+          <button onClick={refresh} style={{ border: `1px solid ${GOLD}`, color: INK, fontFamily: "Inter" }} className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full">
+            <RefreshCcw size={13} /> Refresh
+          </button>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {cols.map((c) => {
+            const list = active.filter((o) => o.status === c);
+            return (
+              <div key={c}>
+                <div style={{ fontFamily: "Inter", color: STATUS_META[c].color }} className="text-xs font-bold uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                  <span style={{ background: STATUS_META[c].color }} className="w-2 h-2 rounded-full inline-block" /> {STATUS_META[c].label} ({list.length})
+                </div>
+                {list.length === 0 && <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs italic p-3">No orders here.</div>}
+                {list.map((o) => (<TicketCard key={o.id} order={o} now={now} onAdvance={advance} onMarkPaid={markPaid} />))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QRAdminView({ tableCount, setTableCount, onPreview }) {
+  const [draft, setDraft] = useState(tableCount);
+  const origin = window.location.origin;
+  return (
+    <div style={{ background: PAPER, minHeight: "100vh" }} className="p-4">
+      <div className="max-w-5xl mx-auto">
+        <h1 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl mb-1">Table QR codes</h1>
+        <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mb-4 max-w-2xl">
+          Print one card per table. Each code links straight to <code style={{ fontFamily: "JetBrains Mono" }}>{origin}/?table=N</code>, so scanning it opens the menu with that table pre-selected.
+        </p>
+        <div style={{ background: "#fff", border: `1px solid ${GOLD}55` }} className="rounded-xl p-4 mb-5 max-w-sm">
+          <label style={{ fontFamily: "Inter", color: INK }} className="text-xs font-semibold block mb-2">Number of tables</label>
+          <div className="flex gap-2">
+            <input type="number" min={1} max={60} value={draft} onChange={(e) => setDraft(Number(e.target.value))} style={{ fontFamily: "JetBrains Mono", border: `1px solid ${GOLD}88` }} className="w-24 rounded-lg px-3 py-2 text-sm" />
+            <button onClick={() => setTableCount(draft)} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="px-4 py-2 rounded-lg text-xs font-semibold">Save</button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+          {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => {
+            const url = `${origin}/?table=${n}`;
+            const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(url)}`;
+            return (
+              <div key={n} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-3 text-center">
+                <div style={{ fontFamily: "Fraunces", color: INK }} className="text-sm mb-1.5">{CAFE_NAME}</div>
+                <img src={qrSrc} alt={`QR for table ${n}`} className="w-full rounded-lg mb-2" />
+                <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-lg font-bold mb-2">TABLE {n}</div>
+                <button onClick={() => onPreview(n)} style={{ color: INK, fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full flex items-center justify-center gap-1 text-[11px] py-1.5 rounded-full">
+                  <Eye size={12} /> Preview scan
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const params = new URLSearchParams(window.location.search);
+  const tableParam = params.get("table");
+  const isCustomerLink = Boolean(tableParam);
+
+  const [view, setView] = useState("customer");
+  const [table, setTable] = useState(Number(tableParam) || 1);
+  const [menu, setMenu] = useState([]);
+  const [tableCount, setTableCountState] = useState(12);
+  const [orders, setOrders] = useState([]);
+  const [now, setNow] = useState(Date.now());
+  const [loaded, setLoaded] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setOrders(await fetchOrders());
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      setMenu(await fetchMenu());
+      setTableCountState(await fetchTableCount());
+      await refresh();
+      setLoaded(true);
+    })();
+  }, [refresh]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("orders-changes")
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => refresh())
+      .subscribe();
+    const iv = setInterval(() => {
+      setNow(Date.now());
+      refresh();
+    }, 10000);
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(iv);
+    };
+  }, [refresh]);
+
+  async function setTableCount(n) {
+    setTableCountState(n);
+    await saveTableCount(n);
+  }
+  function previewTable(n) {
+    setTable(n);
+    setView("customer");
+  }
+
+  if (!loaded) {
+    return (
+      <div style={{ background: PAPER }} className="min-h-screen flex items-center justify-center">
+        <Loader2 className="animate-spin" color={COPPER} size={28} />
+      </div>
+    );
+  }
+
+  if (isCustomerLink) {
+    return <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />;
+  }
+
+  return (
+    <div style={{ fontFamily: "Inter" }} className="min-h-screen">
+      <TopNav view={view} setView={setView} table={table} setTable={setTable} tableCount={tableCount} />
+      {view === "customer" && <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />}
+      {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} />}
+      {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
+    </div>
+  );
+}
