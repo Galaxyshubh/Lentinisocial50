@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
-const CAFE_NAME = "Table & Bean";
+const CAFE_NAME = "LentiniSocial50";
 const CURRENCY = "₹";
 const UPI_ID = "shub426soni@oksbi"; // <-- replace with your real UPI ID
 const STAFF_PIN = "7664"; // <-- change this to your own PIN
