@@ -2,14 +2,15 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
   ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
-  Lock, History as HistoryIcon,
+  Lock, History as HistoryIcon, LogOut,
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
-const CAFE_NAME = "LentiniSocial50";
+const CAFE_NAME = "Lentinisocial50";
 const CURRENCY = "₹";
 const UPI_ID = "shub426soni@oksbi"; // <-- replace with your real UPI ID
-const STAFF_PIN = "7664"; // <-- change this to your own PIN
+const OWNER_PIN = "1234"; // <-- full access (you) — change this
+const KITCHEN_PIN = "5678"; // <-- kitchen-only access (staff) — change this
 
 const INK = "#2A1B12";
 const PAPER = "#F1E8D6";
@@ -89,9 +90,12 @@ function StaffGate({ onUnlock }) {
   const [error, setError] = useState(false);
   function submit(e) {
     e.preventDefault();
-    if (pin === STAFF_PIN) {
-      localStorage.setItem("staff_unlocked", "true");
-      onUnlock();
+    let role = null;
+    if (pin === OWNER_PIN) role = "owner";
+    else if (pin === KITCHEN_PIN) role = "kitchen";
+    if (role) {
+      localStorage.setItem("staff_role", role);
+      onUnlock(role);
     } else {
       setError(true);
     }
@@ -120,7 +124,7 @@ function StaffGate({ onUnlock }) {
   );
 }
 
-function TopNav({ view, setView, table, setTable, tableCount }) {
+function TopNav({ view, setView, table, setTable, tableCount, onLogout }) {
   const tabs = [
     { id: "customer", label: "Preview menu", icon: Coffee },
     { id: "kitchen", label: "Kitchen display", icon: ChefHat },
@@ -130,7 +134,7 @@ function TopNav({ view, setView, table, setTable, tableCount }) {
   return (
     <div style={{ background: INK }} className="sticky top-0 z-30 px-3 py-2">
       <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-2">
-        <span style={{ fontFamily: "Inter", color: GOLD }} className="text-[10px] uppercase tracking-widest mr-1 hidden sm:inline">Staff view</span>
+        <span style={{ fontFamily: "Inter", color: GOLD }} className="text-[10px] uppercase tracking-widest mr-1 hidden sm:inline">Owner view</span>
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = view === t.id;
@@ -145,12 +149,15 @@ function TopNav({ view, setView, table, setTable, tableCount }) {
         {view === "customer" && (
           <select value={table} onChange={(e) => setTable(Number(e.target.value))}
             style={{ fontFamily: "JetBrains Mono", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }}
-            className="ml-auto text-xs rounded-full px-3 py-1.5">
+            className="text-xs rounded-full px-3 py-1.5">
             {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>Table {n}</option>
             ))}
           </select>
         )}
+        <button onClick={onLogout} style={{ color: GOLD, fontFamily: "Inter" }} className="ml-auto flex items-center gap-1 text-xs">
+          <LogOut size={13} /> Log out
+        </button>
       </div>
     </div>
   );
@@ -560,11 +567,17 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [loaded, setLoaded] = useState(false);
-  const [staffUnlocked, setStaffUnlocked] = useState(false);
+  const [staffRole, setStaffRole] = useState(null);
 
   useEffect(() => {
-    setStaffUnlocked(localStorage.getItem("staff_unlocked") === "true");
+    const r = localStorage.getItem("staff_role");
+    if (r) setStaffRole(r);
   }, []);
+
+  function logout() {
+    localStorage.removeItem("staff_role");
+    setStaffRole(null);
+  }
 
   const refresh = useCallback(async () => {
     setOrders(await fetchOrders());
@@ -615,17 +628,31 @@ export default function App() {
     return <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />;
   }
 
-  if (!staffUnlocked) {
-    return <StaffGate onUnlock={() => setStaffUnlocked(true)} />;
+  if (!staffRole) {
+    return <StaffGate onUnlock={(role) => setStaffRole(role)} />;
+  }
+
+  if (staffRole === "kitchen") {
+    return (
+      <div style={{ fontFamily: "Inter" }} className="min-h-screen">
+        <div style={{ background: INK }} className="sticky top-0 z-30 px-4 py-3 flex items-center justify-between">
+          <span style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-lg">{CAFE_NAME} · Kitchen</span>
+          <button onClick={logout} style={{ color: GOLD, fontFamily: "Inter" }} className="flex items-center gap-1 text-xs">
+            <LogOut size={13} /> Log out
+          </button>
+        </div>
+        <KitchenView orders={orders} now={now} refresh={refresh} />
+      </div>
+    );
   }
 
   return (
     <div style={{ fontFamily: "Inter" }} className="min-h-screen">
-      <TopNav view={view} setView={setView} table={table} setTable={setTable} tableCount={tableCount} />
+      <TopNav view={view} setView={setView} table={table} setTable={setTable} tableCount={tableCount} onLogout={logout} />
       {view === "customer" && <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />}
       {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} />}
       {view === "history" && <HistoryView orders={orders} />}
       {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
     </div>
   );
-}
+                           }
