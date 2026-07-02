@@ -1,12 +1,15 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
-  ArrowLeft, CreditCard, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
+  ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
+  Lock, History as HistoryIcon,
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
-const CAFE_NAME = "Lentinisocial50";
+const CAFE_NAME = "Table & Bean";
 const CURRENCY = "₹";
+const UPI_ID = "shub426soni@oksbi"; // <-- replace with your real UPI ID
+const STAFF_PIN = "7664"; // <-- change this to your own PIN
 
 const INK = "#2A1B12";
 const PAPER = "#F1E8D6";
@@ -52,9 +55,7 @@ async function insertOrder(order) {
 async function updateOrderRow(id, patch) {
   const dbPatch = {};
   if (patch.status) dbPatch.status = patch.status;
-  if (patch.paymentStatus) dbPatch.paymentStatus = patch.paymentStatus;
   if (patch.paymentStatus) dbPatch.payment_status = patch.paymentStatus;
-  delete dbPatch.paymentStatus;
   const { error } = await supabase.from("orders").update(dbPatch).eq("id", id);
   if (error) console.error(error);
 }
@@ -76,10 +77,54 @@ function minutesAgo(ts, now) {
   return `${m} min ago`;
 }
 
+function paymentLabel(order) {
+  if (order.paymentStatus === "paid") {
+    return order.paymentMethod === "upi" ? "Paid via UPI" : "Cash received";
+  }
+  return order.paymentMethod === "upi" ? "UPI — unconfirmed" : "Cash due";
+}
+
+function StaffGate({ onUnlock }) {
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState(false);
+  function submit(e) {
+    e.preventDefault();
+    if (pin === STAFF_PIN) {
+      localStorage.setItem("staff_unlocked", "true");
+      onUnlock();
+    } else {
+      setError(true);
+    }
+  }
+  return (
+    <div style={{ background: INK, minHeight: "100vh" }} className="flex items-center justify-center px-6">
+      <form onSubmit={submit} className="w-full max-w-xs text-center">
+        <div style={{ background: COPPER }} className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4">
+          <Lock color="#fff" size={22} />
+        </div>
+        <h1 style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-2xl mb-1">{CAFE_NAME}</h1>
+        <p style={{ fontFamily: "Inter", color: GOLD }} className="text-xs mb-5">Staff access — enter PIN</p>
+        <input
+          type="password" inputMode="numeric" value={pin}
+          onChange={(e) => { setPin(e.target.value); setError(false); }}
+          style={{ fontFamily: "JetBrains Mono", border: `1px solid ${error ? CLAY : "#4a3a2c"}`, background: "#3a2a1c", color: PAPER }}
+          className="w-full text-center text-lg tracking-[0.4em] rounded-lg px-3 py-3 mb-3"
+          placeholder="••••" autoFocus
+        />
+        {error && <p style={{ fontFamily: "Inter", color: "#e07a6e" }} className="text-xs mb-3">Incorrect PIN, try again.</p>}
+        <button type="submit" style={{ background: COPPER, color: "#fff", fontFamily: "Inter" }} className="w-full py-3 rounded-full text-sm font-semibold">
+          Unlock
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function TopNav({ view, setView, table, setTable, tableCount }) {
   const tabs = [
     { id: "customer", label: "Preview menu", icon: Coffee },
     { id: "kitchen", label: "Kitchen display", icon: ChefHat },
+    { id: "history", label: "Sales history", icon: HistoryIcon },
     { id: "qr", label: "Table QR codes", icon: QrCode },
   ];
   return (
@@ -142,20 +187,23 @@ function CustomerView({ table, menu, orders, now, refresh }) {
   async function placeOrder(method) {
     setPlacing(true);
     try {
-      if (method === "online") await new Promise((r) => setTimeout(r, 1400));
       const id = await insertOrder({
         table,
         items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
         subtotal, paymentMethod: method,
-        paymentStatus: method === "online" ? "paid" : "due",
+        paymentStatus: "due",
         customerName: name || null,
       });
       await refresh();
       setConfirmedId(id);
       setStep("confirm");
       setCart([]);
+      if (method === "upi") {
+        const upiLink = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(CAFE_NAME)}&am=${subtotal}&cu=INR&tn=${encodeURIComponent("Table " + table + " order")}`;
+        setTimeout(() => { window.location.href = upiLink; }, 400);
+      }
     } catch (e) {
-      alert("Couldn't place the order — check your Supabase connection and try again.");
+      alert("Couldn't place the order — check your connection and try again.");
       console.error(e);
     } finally {
       setPlacing(false);
@@ -175,7 +223,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
           </div>
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Order placed</h2>
           <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">
-            Table {table} · {live?.paymentMethod === "online" ? "Paid online" : "Pay with cash at counter"}
+            Table {table} · {live?.paymentMethod === "upi" ? "Complete payment in your UPI app" : "Pay with cash at counter"}
           </p>
           <div className="mt-6 bg-white rounded-xl p-4 text-left" style={{ border: `1px solid ${GOLD}55` }}>
             <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs mb-2 tracking-widest">
@@ -219,11 +267,11 @@ function CustomerView({ table, menu, orders, now, refresh }) {
           </button>
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-xl font-semibold mb-4">Choose payment</h2>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name (optional)" style={{ fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2.5 text-sm mb-4 bg-white" />
-          <button onClick={() => setPayMethod("online")} style={{ border: `2px solid ${payMethod === "online" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
-            <CreditCard color={COPPER} size={20} />
+          <button onClick={() => setPayMethod("upi")} style={{ border: `2px solid ${payMethod === "upi" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
+            <Smartphone color={COPPER} size={20} />
             <div>
-              <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay online</div>
-              <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Card / UPI · confirmed instantly</div>
+              <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay via UPI</div>
+              <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Opens your UPI app · confirmed by staff</div>
             </div>
           </button>
           <button onClick={() => setPayMethod("cash")} style={{ border: `2px solid ${payMethod === "cash" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-6 text-left">
@@ -234,7 +282,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
             </div>
           </button>
           <button disabled={!payMethod || placing} onClick={() => placeOrder(payMethod)} style={{ background: payMethod ? INK : "#c9bfa8", color: PAPER, fontFamily: "Inter" }} className="w-full py-3.5 rounded-full text-sm font-medium flex items-center justify-center gap-2">
-            {placing ? (<><Loader2 className="animate-spin" size={16} /> {payMethod === "online" ? "Processing payment…" : "Placing order…"}</>) : (`Place order · ${CURRENCY}${subtotal}`)}
+            {placing ? (<><Loader2 className="animate-spin" size={16} /> Placing order…</>) : (`Place order · ${CURRENCY}${subtotal}`)}
           </button>
         </div>
       </div>
@@ -346,10 +394,12 @@ function TicketCard({ order, now, onAdvance, onMarkPaid }) {
       {order.customerName && <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-1.5">For {order.customerName}</div>}
       <div className="flex items-center justify-between mt-3">
         <span style={{ fontFamily: "Inter", color: order.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[11px] font-semibold">
-          {order.paymentMethod === "online" ? "Paid online" : order.paymentStatus === "paid" ? "Cash received" : "Cash due"}
+          {paymentLabel(order)}
         </span>
-        {order.paymentMethod === "cash" && order.paymentStatus === "due" && (
-          <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">Mark cash received</button>
+        {order.paymentStatus === "due" && (
+          <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">
+            Mark {order.paymentMethod === "upi" ? "UPI" : "cash"} received
+          </button>
         )}
       </div>
       {next && (
@@ -398,6 +448,63 @@ function KitchenView({ orders, now, refresh }) {
             );
           })}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function HistoryView({ orders }) {
+  const [filter, setFilter] = useState("today");
+  const todayStr = new Date().toDateString();
+  const filtered = filter === "today" ? orders.filter((o) => new Date(o.createdAt).toDateString() === todayStr) : orders;
+  const sorted = [...filtered].sort((a, b) => b.createdAt - a.createdAt);
+  const totalRevenue = filtered.reduce((s, o) => s + o.subtotal, 0);
+  const paidRevenue = filtered.filter((o) => o.paymentStatus === "paid").reduce((s, o) => s + o.subtotal, 0);
+  const dueRevenue = totalRevenue - paidRevenue;
+
+  return (
+    <div style={{ background: PAPER, minHeight: "100vh" }} className="p-4">
+      <div className="max-w-4xl mx-auto">
+        <div className="flex items-center justify-between mb-4">
+          <h1 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl">Sales history</h1>
+          <div className="flex gap-2">
+            <button onClick={() => setFilter("today")} style={{ background: filter === "today" ? COPPER : "#fff", color: filter === "today" ? "#fff" : INK, border: `1px solid ${GOLD}88`, fontFamily: "Inter" }} className="text-xs px-3 py-1.5 rounded-full">Today</button>
+            <button onClick={() => setFilter("all")} style={{ background: filter === "all" ? COPPER : "#fff", color: filter === "all" ? "#fff" : INK, border: `1px solid ${GOLD}88`, fontFamily: "Inter" }} className="text-xs px-3 py-1.5 rounded-full">All time</button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 mb-5">
+          <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-3 text-center">
+            <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-xl font-bold">{filtered.length}</div>
+            <div style={{ fontFamily: "Inter", color: FADE }} className="text-[11px]">Orders</div>
+          </div>
+          <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-3 text-center">
+            <div style={{ fontFamily: "JetBrains Mono", color: SAGE }} className="text-xl font-bold">{CURRENCY}{paidRevenue}</div>
+            <div style={{ fontFamily: "Inter", color: FADE }} className="text-[11px]">Collected</div>
+          </div>
+          <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-3 text-center">
+            <div style={{ fontFamily: "JetBrains Mono", color: CLAY }} className="text-xl font-bold">{CURRENCY}{dueRevenue}</div>
+            <div style={{ fontFamily: "Inter", color: FADE }} className="text-[11px]">Pending</div>
+          </div>
+        </div>
+
+        {sorted.length === 0 && <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm">No orders in this range.</p>}
+        {sorted.map((o) => (
+          <div key={o.id} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-3.5 mb-2 flex items-center justify-between">
+            <div>
+              <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">
+                Table {o.table} · <span style={{ fontFamily: "JetBrains Mono", color: COPPER }}>#{o.id.slice(-5).toUpperCase()}</span>
+              </div>
+              <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-0.5">
+                {new Date(o.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {o.items.reduce((s, i) => s + i.qty, 0)} items · {STATUS_META[o.status].label}
+              </div>
+            </div>
+            <div className="text-right">
+              <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-sm font-bold">{CURRENCY}{o.subtotal}</div>
+              <div style={{ fontFamily: "Inter", color: o.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[10px] font-semibold">{paymentLabel(o)}</div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -453,6 +560,11 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [loaded, setLoaded] = useState(false);
+  const [staffUnlocked, setStaffUnlocked] = useState(false);
+
+  useEffect(() => {
+    setStaffUnlocked(localStorage.getItem("staff_unlocked") === "true");
+  }, []);
 
   const refresh = useCallback(async () => {
     setOrders(await fetchOrders());
@@ -503,11 +615,16 @@ export default function App() {
     return <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />;
   }
 
+  if (!staffUnlocked) {
+    return <StaffGate onUnlock={() => setStaffUnlocked(true)} />;
+  }
+
   return (
     <div style={{ fontFamily: "Inter" }} className="min-h-screen">
       <TopNav view={view} setView={setView} table={table} setTable={setTable} tableCount={tableCount} />
       {view === "customer" && <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />}
       {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} />}
+      {view === "history" && <HistoryView orders={orders} />}
       {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
     </div>
   );
