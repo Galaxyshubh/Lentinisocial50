@@ -70,6 +70,9 @@ async function fetchTableCount() {
 async function saveTableCount(n) {
   await supabase.from("settings").update({ value: n }).eq("key", "table_count");
 }
+async function markOrderPaid(id) {
+  await updateOrderRow(id, { paymentStatus: "paid" });
+}
 
 function minutesAgo(ts, now) {
   const m = Math.floor((now - ts) / 60000);
@@ -460,11 +463,14 @@ function KitchenView({ orders, now, refresh, canManagePayments }) {
   );
 }
 
-function HistoryView({ orders }) {
+function HistoryView({ orders, onMarkPaid }) {
   const [filter, setFilter] = useState("today");
   const todayStr = new Date().toDateString();
   const filtered = filter === "today" ? orders.filter((o) => new Date(o.createdAt).toDateString() === todayStr) : orders;
-  const sorted = [...filtered].sort((a, b) => b.createdAt - a.createdAt);
+  const sorted = [...filtered].sort((a, b) => {
+    if (a.paymentStatus !== b.paymentStatus) return a.paymentStatus === "due" ? -1 : 1;
+    return b.createdAt - a.createdAt;
+  });
   const totalRevenue = filtered.reduce((s, o) => s + o.subtotal, 0);
   const paidRevenue = filtered.filter((o) => o.paymentStatus === "paid").reduce((s, o) => s + o.subtotal, 0);
   const dueRevenue = totalRevenue - paidRevenue;
@@ -509,6 +515,11 @@ function HistoryView({ orders }) {
             <div className="text-right">
               <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-sm font-bold">{CURRENCY}{o.subtotal}</div>
               <div style={{ fontFamily: "Inter", color: o.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[10px] font-semibold">{paymentLabel(o)}</div>
+              {o.paymentStatus === "due" && (
+                <button onClick={() => onMarkPaid(o.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[10px] font-semibold underline mt-1">
+                  Mark received
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -656,7 +667,7 @@ export default function App() {
       <TopNav view={view} setView={setView} table={table} setTable={setTable} tableCount={tableCount} onLogout={logout} />
       {view === "customer" && <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />}
       {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} canManagePayments={true} />}
-      {view === "history" && <HistoryView orders={orders} />}
+      {view === "history" && <HistoryView orders={orders} onMarkPaid={async (id) => { await markOrderPaid(id); refresh(); }} />}
       {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
     </div>
   );
