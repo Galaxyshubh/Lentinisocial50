@@ -8,7 +8,7 @@ import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentinisocial50";
 const CURRENCY = "₹";
-const UPI_ID = "shub426soni@oksbi"; // <-- replace with your real UPI ID
+const UPI_ID = "9828845123-2@ybl"; // <-- replace with your real UPI ID
 const OWNER_PIN = "1234"; // <-- full access (you) — change this
 const KITCHEN_PIN = "5678"; // <-- kitchen-only access (staff) — change this
 
