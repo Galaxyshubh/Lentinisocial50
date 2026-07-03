@@ -380,7 +380,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
   );
 }
 
-function TicketCard({ order, now, onAdvance, onMarkPaid }) {
+function TicketCard({ order, now, onAdvance, onMarkPaid, canManagePayments }) {
   const meta = STATUS_META[order.status];
   const next = { new: "preparing", preparing: "ready", ready: "served" }[order.status];
   const nextLabel = { new: "Start preparing", preparing: "Mark ready", ready: "Mark served" }[order.status];
@@ -403,7 +403,7 @@ function TicketCard({ order, now, onAdvance, onMarkPaid }) {
         <span style={{ fontFamily: "Inter", color: order.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[11px] font-semibold">
           {paymentLabel(order)}
         </span>
-        {order.paymentStatus === "due" && (
+        {order.paymentStatus === "due" && canManagePayments && (
           <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">
             Mark {order.paymentMethod === "upi" ? "UPI" : "cash"} received
           </button>
@@ -416,7 +416,7 @@ function TicketCard({ order, now, onAdvance, onMarkPaid }) {
   );
 }
 
-function KitchenView({ orders, now, refresh }) {
+function KitchenView({ orders, now, refresh, canManagePayments }) {
   async function advance(id, status) {
     await updateOrderRow(id, { status });
     refresh();
@@ -450,7 +450,7 @@ function KitchenView({ orders, now, refresh }) {
                   <span style={{ background: STATUS_META[c].color }} className="w-2 h-2 rounded-full inline-block" /> {STATUS_META[c].label} ({list.length})
                 </div>
                 {list.length === 0 && <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs italic p-3">No orders here.</div>}
-                {list.map((o) => (<TicketCard key={o.id} order={o} now={now} onAdvance={advance} onMarkPaid={markPaid} />))}
+                {list.map((o) => (<TicketCard key={o.id} order={o} now={now} onAdvance={advance} onMarkPaid={markPaid} canManagePayments={canManagePayments} />))}
               </div>
             );
           })}
@@ -646,7 +646,7 @@ export default function App() {
             <LogOut size={13} /> Log out
           </button>
         </div>
-        <KitchenView orders={orders} now={now} refresh={refresh} />
+        <KitchenView orders={orders} now={now} refresh={refresh} canManagePayments={false} />
       </div>
     );
   }
@@ -655,7 +655,7 @@ export default function App() {
     <div style={{ fontFamily: "Inter" }} className="min-h-screen">
       <TopNav view={view} setView={setView} table={table} setTable={setTable} tableCount={tableCount} onLogout={logout} />
       {view === "customer" && <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />}
-      {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} />}
+      {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} canManagePayments={true} />}
       {view === "history" && <HistoryView orders={orders} />}
       {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
     </div>
