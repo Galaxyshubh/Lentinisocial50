@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
   ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
-  Lock, History as HistoryIcon, LogOut,
+  Lock, History as HistoryIcon, LogOut, Download,
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
@@ -543,9 +543,14 @@ function QRAdminView({ tableCount, setTableCount, onPreview }) {
                 <div style={{ fontFamily: "Fraunces", color: INK }} className="text-sm mb-1.5">{CAFE_NAME}</div>
                 <img src={qrSrc} alt={`QR for table ${n}`} className="w-full rounded-lg mb-2" />
                 <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-lg font-bold mb-2">TABLE {n}</div>
-                <button onClick={() => onPreview(n)} style={{ color: INK, fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full flex items-center justify-center gap-1 text-[11px] py-1.5 rounded-full">
-                  <Eye size={12} /> Preview scan
-                </button>
+                <div className="flex gap-1.5">
+                  <a href={qrSrc} download={`table-${n}-qr.png`} style={{ color: INK, fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="flex-1 flex items-center justify-center gap-1 text-[11px] py-1.5 rounded-full">
+                    <Download size={12} /> Download
+                  </a>
+                  <button onClick={() => onPreview(n)} style={{ color: INK, fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="flex-1 flex items-center justify-center gap-1 text-[11px] py-1.5 rounded-full">
+                    <Eye size={12} /> Preview
+                  </button>
+                </div>
               </div>
             );
           })}
