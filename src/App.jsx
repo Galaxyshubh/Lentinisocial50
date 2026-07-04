@@ -3,21 +3,22 @@ import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
   ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
   Lock, History as HistoryIcon, LogOut, Download, MapPin, Clock, Instagram,
+  CalendarCheck, Phone, Users,
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentinisocial50";
 const CURRENCY = "₹";
-const UPI_ID = "shub426soni@oksbi"; // <-- replace with your real UPI ID
-const OWNER_PIN = "198145"; // <-- change this
-const KITCHEN_PIN = "198739"; // <-- change this
-const STAFF_PATH = "/staff-k7m2qz"; // <-- change this to your own secret path, share only with yourself/staff
+const UPI_ID = "shub426soni@oksbi";
+const OWNER_PIN = "198145";
+const KITCHEN_PIN = "198739";
+const STAFF_PATH = "/staff-k7m2qz";
 
-// Edit these for your landing page:
 const CAFE_TAGLINE = "Coffee, conversation, and a little bit of home.";
-const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Come sit a while.";
-const CAFE_ADDRESS = "Vyas Colony";
+const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Every cup is made to order, every dish made with care. Come sit a while.";
+const CAFE_ADDRESS = "Vyas Colony, Bikaner, Rajasthan, India";
 const CAFE_HOURS = "Mon–Sun · 8:00 AM – 10:00 PM";
+const CAFE_PHONE = "+91 9700300837";
 const CAFE_INSTAGRAM = "https://www.instagram.com/lentinisocial50?igsh=N2ZkczI3c2NqOThr";
 
 const INK = "#2A1B12";
@@ -83,6 +84,25 @@ async function markOrderPaid(id) {
   await updateOrderRow(id, { paymentStatus: "paid" });
 }
 
+async function fetchReservations() {
+  const { data, error } = await supabase.from("reservations").select("*").order("reservation_date", { ascending: true });
+  if (error) { console.error(error); return []; }
+  return data;
+}
+
+async function insertReservation(r) {
+  const { error } = await supabase.from("reservations").insert([{
+    name: r.name, phone: r.phone, party_size: r.partySize,
+    reservation_date: r.date, reservation_time: r.time, message: r.message || null,
+  }]);
+  if (error) throw error;
+}
+
+async function updateReservationStatus(id, status) {
+  const { error } = await supabase.from("reservations").update({ status }).eq("id", id);
+  if (error) console.error(error);
+}
+
 function minutesAgo(ts, now) {
   const m = Math.floor((now - ts) / 60000);
   if (m <= 0) return "just now";
@@ -100,37 +120,132 @@ function paymentLabel(order) {
 /* ---------------------------------- public landing page ---------------------------------- */
 
 function LandingPage({ menu }) {
-  const highlights = menu.slice(0, 6);
+  const [form, setForm] = useState({ name: "", phone: "", partySize: 2, date: "", time: "", message: "" });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const categories = [...new Set(menu.map((m) => m.category))];
+
+  async function submitReservation(e) {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      await insertReservation(form);
+      setSubmitted(true);
+      setForm({ name: "", phone: "", partySize: 2, date: "", time: "", message: "" });
+    } catch (err) {
+      alert("Something went wrong — please try again or call us directly.");
+      console.error(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const navLinks = [
+    { id: "home", label: "Home" },
+    { id: "about", label: "About" },
+    { id: "menu", label: "Menu" },
+    { id: "gallery", label: "Gallery" },
+    { id: "reservation", label: "Reservation" },
+    { id: "contact", label: "Contact" },
+  ];
+
   return (
     <div style={{ background: PAPER }} className="min-h-screen">
-      <div style={{ background: INK }} className="px-6 py-20 text-center">
+      <div style={{ background: INK }} className="sticky top-0 z-30 px-3 py-2.5">
+        <div className="max-w-5xl mx-auto flex items-center gap-1 overflow-x-auto">
+          <span style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-sm mr-3 whitespace-nowrap">{CAFE_NAME}</span>
+          {navLinks.map((l) => (
+            <a key={l.id} href={`#${l.id}`}
+              style={{ fontFamily: "Inter", color: PAPER }}
+              className="text-xs font-medium px-3 py-1.5 rounded-full whitespace-nowrap transition-colors hover:bg-[#3a2a1c]">
+              {l.label}
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <div id="home" style={{ background: `linear-gradient(180deg, rgba(42,27,18,0.55), rgba(42,27,18,0.85)), url(/images/hero.jpg)`, backgroundSize: "cover", backgroundPosition: "center" }} className="px-6 py-28 text-center">
         <div style={{ color: GOLD, fontFamily: "Inter" }} className="text-xs uppercase tracking-[0.25em] mb-3">Welcome to</div>
         <h1 style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-5xl mb-4">{CAFE_NAME}</h1>
-        <p style={{ fontFamily: "Inter", color: "#c9bfa8" }} className="text-sm max-w-md mx-auto">{CAFE_TAGLINE}</p>
+        <p style={{ fontFamily: "Inter", color: "#e8dfc9" }} className="text-sm max-w-md mx-auto mb-7">{CAFE_TAGLINE}</p>
+        <a href="#reservation" style={{ background: COPPER, color: "#fff", fontFamily: "Inter" }} className="inline-block text-sm font-semibold px-6 py-3 rounded-full transition-transform hover:scale-105">
+          Reserve a table
+        </a>
       </div>
 
-      <div className="max-w-2xl mx-auto px-6 py-14 text-center">
-        <p style={{ fontFamily: "Inter", color: INK }} className="text-base leading-relaxed">{CAFE_ABOUT}</p>
+      <div id="about" className="max-w-5xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-8 items-center">
+        <img src="/images/about.jpg" alt={CAFE_NAME} className="rounded-2xl w-full h-72 object-cover" style={{ border: `1px solid ${GOLD}55` }} />
+        <div>
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl mb-4">Our story</h2>
+          <p style={{ fontFamily: "Inter", color: INK }} className="text-base leading-relaxed">{CAFE_ABOUT}</p>
+        </div>
       </div>
 
-      {highlights.length > 0 && (
-        <div className="max-w-4xl mx-auto px-6 pb-14">
-          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl text-center mb-6">From the menu</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {highlights.map((item) => (
-              <div key={item.id} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
-                <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">{item.name}</div>
-                <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-1">{item.desc}</div>
-                <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-sm mt-2">{CURRENCY}{item.price}</div>
+      <div id="menu" style={{ background: "#EDE3D0" }} className="px-6 py-16">
+        <div className="max-w-4xl mx-auto">
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl text-center mb-2">A taste of what's inside</h2>
+          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm text-center mb-8">Scan the QR code on your table to see the full menu and order.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            {categories.map((cat) => (
+              <div key={cat} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-5 transition-shadow hover:shadow-lg">
+                <div style={{ fontFamily: "Fraunces", color: COPPER }} className="text-lg mb-2">{cat}</div>
+                {menu.filter((m) => m.category === cat).slice(0, 3).map((item) => (
+                  <div key={item.id} style={{ fontFamily: "Inter", color: INK }} className="text-sm py-0.5">{item.name}</div>
+                ))}
+                <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-2 italic">& more on our full menu</div>
               </div>
             ))}
           </div>
         </div>
-      )}
+      </div>
 
-      <div style={{ background: "#EDE3D0" }} className="px-6 py-14">
+      <div id="gallery" className="max-w-5xl mx-auto px-6 py-16">
+        <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl text-center mb-8">A look inside</h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {[1, 2, 3, 4].map((n) => (
+            <img key={n} src={`/images/gallery-${n}.jpg`} alt="" className="rounded-xl w-full h-40 object-cover transition-transform hover:scale-[1.03]" style={{ border: `1px solid ${GOLD}55` }} />
+          ))}
+        </div>
+      </div>
+
+      <div id="reservation" style={{ background: INK }} className="px-6 py-16">
+        <div className="max-w-md mx-auto">
+          <h2 style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-3xl text-center mb-2">Reserve a table</h2>
+          <p style={{ fontFamily: "Inter", color: GOLD }} className="text-sm text-center mb-7">We'll confirm by phone shortly after you submit.</p>
+
+          {submitted ? (
+            <div style={{ background: SAGE }} className="rounded-xl p-6 text-center">
+              <CheckCircle2 color="#fff" size={28} className="mx-auto mb-2" />
+              <p style={{ fontFamily: "Inter", color: "#fff" }} className="text-sm font-semibold">Reservation request sent! We'll be in touch.</p>
+            </div>
+          ) : (
+            <form onSubmit={submitReservation} className="space-y-3">
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Your name"
+                style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
+              <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone number" type="tel"
+                style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
+              <div className="grid grid-cols-2 gap-3">
+                <input required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} type="date"
+                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
+                <input required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} type="time"
+                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
+              </div>
+              <input required min={1} value={form.partySize} onChange={(e) => setForm({ ...form, partySize: Number(e.target.value) })} type="number" placeholder="Party size"
+                style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
+              <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder="Anything we should know? (optional)" rows={2}
+                style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm resize-none" />
+              <button type="submit" disabled={submitting} style={{ background: COPPER, color: "#fff", fontFamily: "Inter" }} className="w-full py-3 rounded-full text-sm font-semibold transition-transform hover:scale-[1.02]">
+                {submitting ? "Sending…" : "Request reservation"}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <div id="contact" style={{ background: "#EDE3D0" }} className="px-6 py-16">
         <div className="max-w-md mx-auto text-center">
-          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl mb-6">Visit us</h2>
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl mb-6">Visit us</h2>
           <div className="flex items-center justify-center gap-2 mb-3">
             <MapPin size={16} color={COPPER} />
             <span style={{ fontFamily: "Inter", color: INK }} className="text-sm">{CAFE_ADDRESS}</span>
@@ -139,7 +254,11 @@ function LandingPage({ menu }) {
             <Clock size={16} color={COPPER} />
             <span style={{ fontFamily: "Inter", color: INK }} className="text-sm">{CAFE_HOURS}</span>
           </div>
-          <a href={CAFE_INSTAGRAM} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 mt-3">
+          <a href={`tel:${CAFE_PHONE}`} className="flex items-center justify-center gap-2 mb-3">
+            <Phone size={16} color={COPPER} />
+            <span style={{ fontFamily: "Inter", color: INK }} className="text-sm">{CAFE_PHONE}</span>
+          </a>
+          <a href={CAFE_INSTAGRAM} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 mt-4 transition-opacity hover:opacity-70">
             <Instagram size={16} color={COPPER} />
             <span style={{ fontFamily: "Inter", color: COPPER }} className="text-sm underline">Follow us</span>
           </a>
@@ -201,6 +320,7 @@ function TopNav({ view, setView, table, setTable, tableCount, onLogout }) {
     { id: "customer", label: "Preview menu", icon: Coffee },
     { id: "kitchen", label: "Kitchen display", icon: ChefHat },
     { id: "history", label: "Sales history", icon: HistoryIcon },
+    { id: "reservations", label: "Reservations", icon: CalendarCheck },
     { id: "qr", label: "Table QR codes", icon: QrCode },
   ];
   return (
@@ -603,6 +723,57 @@ function HistoryView({ orders, onMarkPaid }) {
   );
 }
 
+/* ---------------------------------- reservations view (owner only) ---------------------------------- */
+
+function ReservationsView() {
+  const [reservations, setReservations] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setReservations(await fetchReservations());
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function setStatus(id, status) {
+    await updateReservationStatus(id, status);
+    load();
+  }
+
+  const statusColor = { pending: CLAY, confirmed: SAGE, cancelled: FADE };
+
+  return (
+    <div style={{ background: PAPER, minHeight: "100vh" }} className="p-4">
+      <div className="max-w-3xl mx-auto">
+        <h1 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl mb-4">Reservations</h1>
+        {loading && <Loader2 className="animate-spin" color={COPPER} size={24} />}
+        {!loading && reservations.length === 0 && <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm">No reservation requests yet.</p>}
+        {reservations.map((r) => (
+          <div key={r.id} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4 mb-3">
+            <div className="flex items-center justify-between mb-2">
+              <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">{r.name}</div>
+              <span style={{ background: `${statusColor[r.status]}1A`, color: statusColor[r.status], fontFamily: "Inter" }} className="text-[10px] font-semibold px-2 py-1 rounded-full uppercase">{r.status}</span>
+            </div>
+            <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs space-y-1">
+              <div className="flex items-center gap-1.5"><Phone size={12} /> {r.phone}</div>
+              <div className="flex items-center gap-1.5"><Users size={12} /> {r.party_size} people</div>
+              <div className="flex items-center gap-1.5"><CalendarCheck size={12} /> {r.reservation_date} at {r.reservation_time}</div>
+              {r.message && <div className="italic mt-1">"{r.message}"</div>}
+            </div>
+            {r.status === "pending" && (
+              <div className="flex gap-2 mt-3">
+                <button onClick={() => setStatus(r.id, "confirmed")} style={{ background: SAGE, color: "#fff", fontFamily: "Inter" }} className="flex-1 py-2 rounded-full text-xs font-semibold">Confirm</button>
+                <button onClick={() => setStatus(r.id, "cancelled")} style={{ border: `1px solid ${CLAY}`, color: CLAY, fontFamily: "Inter" }} className="flex-1 py-2 rounded-full text-xs font-semibold">Decline</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ---------------------------------- QR admin view ---------------------------------- */
 
 function QRAdminView({ tableCount, setTableCount, onPreview }) {
@@ -721,17 +892,14 @@ export default function App() {
     );
   }
 
-  // Public landing page — anyone visiting the plain domain
   if (!isOrderPath && !isStaffPath) {
     return <LandingPage menu={menu} />;
   }
 
-  // Customer ordering — /order?table=N, reached only via QR code
   if (isOrderPath) {
     return <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />;
   }
 
-  // Staff area — only reachable at the secret STAFF_PATH
   if (!staffRole) {
     return <StaffGate onUnlock={(role) => setStaffRole(role)} />;
   }
@@ -756,7 +924,8 @@ export default function App() {
       {view === "customer" && <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />}
       {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} canManagePayments={true} />}
       {view === "history" && <HistoryView orders={orders} onMarkPaid={async (id) => { await markOrderPaid(id); refresh(); }} />}
+      {view === "reservations" && <ReservationsView />}
       {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
     </div>
   );
-}
+    }
