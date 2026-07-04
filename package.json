@@ -1,5 +1,5 @@
 {
-  "name": "table-and-bean",
+  "name": "Lentinisocial50",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
+    "framer-motion": "^11.11.9",
     "lucide-react": "^0.383.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
