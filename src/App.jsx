@@ -440,9 +440,20 @@ function CustomerView({ table, menu, orders, now, refresh }) {
             <CheckCircle2 color="#fff" size={32} />
           </div>
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Order placed</h2>
-          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">
+        <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">
             Table {table} · {live?.paymentMethod === "upi" ? "Complete payment in your UPI app" : "Pay with cash at counter"}
           </p>
+          {live?.paymentMethod === "upi" && live?.paymentStatus === "due" && (
+            <div className="mt-4">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(CAFE_NAME)}&am=${live.subtotal}&cu=INR&tn=${encodeURIComponent("Table " + table + " order")}`)}`}
+                alt="Scan to pay via UPI"
+                className="mx-auto rounded-lg"
+                style={{ border: `1px solid ${GOLD}88` }}
+              />
+              <p style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-1.5">Or scan this to pay directly</p>
+            </div>
+          )}
           <div className="mt-6 bg-white rounded-xl p-4 text-left" style={{ border: `1px solid ${GOLD}55` }}>
             <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs mb-2 tracking-widest">
               #{confirmedId.slice(-5).toUpperCase()}
