@@ -2,15 +2,23 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
   ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
-  Lock, History as HistoryIcon, LogOut, Download,
+  Lock, History as HistoryIcon, LogOut, Download, MapPin, Clock, Instagram,
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentinisocial50";
 const CURRENCY = "₹";
-const UPI_ID = "9828845123-2@ybl"; // <-- replace with your real UPI ID
-const OWNER_PIN = "198145"; // <-- full access (you) — change this
-const KITCHEN_PIN = "198739"; // <-- kitchen-only access (staff) — change this
+const UPI_ID = "shub426soni@oksbi"; // <-- replace with your real UPI ID
+const OWNER_PIN = "198145"; // <-- change this
+const KITCHEN_PIN = "198739"; // <-- change this
+const STAFF_PATH = "/staff-k7m2qz"; // <-- change this to your own secret path, share only with yourself/staff
+
+// Edit these for your landing page:
+const CAFE_TAGLINE = "Coffee, conversation, and a little bit of home.";
+const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Come sit a while.";
+const CAFE_ADDRESS = "Vyas Colony";
+const CAFE_HOURS = "Mon–Sun · 8:00 AM – 10:00 PM";
+const CAFE_INSTAGRAM = "https://www.instagram.com/lentinisocial50?igsh=N2ZkczI3c2NqOThr";
 
 const INK = "#2A1B12";
 const PAPER = "#F1E8D6";
@@ -70,6 +78,7 @@ async function fetchTableCount() {
 async function saveTableCount(n) {
   await supabase.from("settings").update({ value: n }).eq("key", "table_count");
 }
+
 async function markOrderPaid(id) {
   await updateOrderRow(id, { paymentStatus: "paid" });
 }
@@ -87,6 +96,64 @@ function paymentLabel(order) {
   }
   return order.paymentMethod === "upi" ? "UPI — unconfirmed" : "Cash due";
 }
+
+/* ---------------------------------- public landing page ---------------------------------- */
+
+function LandingPage({ menu }) {
+  const highlights = menu.slice(0, 6);
+  return (
+    <div style={{ background: PAPER }} className="min-h-screen">
+      <div style={{ background: INK }} className="px-6 py-20 text-center">
+        <div style={{ color: GOLD, fontFamily: "Inter" }} className="text-xs uppercase tracking-[0.25em] mb-3">Welcome to</div>
+        <h1 style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-5xl mb-4">{CAFE_NAME}</h1>
+        <p style={{ fontFamily: "Inter", color: "#c9bfa8" }} className="text-sm max-w-md mx-auto">{CAFE_TAGLINE}</p>
+      </div>
+
+      <div className="max-w-2xl mx-auto px-6 py-14 text-center">
+        <p style={{ fontFamily: "Inter", color: INK }} className="text-base leading-relaxed">{CAFE_ABOUT}</p>
+      </div>
+
+      {highlights.length > 0 && (
+        <div className="max-w-4xl mx-auto px-6 pb-14">
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl text-center mb-6">From the menu</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {highlights.map((item) => (
+              <div key={item.id} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
+                <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">{item.name}</div>
+                <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-1">{item.desc}</div>
+                <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-sm mt-2">{CURRENCY}{item.price}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div style={{ background: "#EDE3D0" }} className="px-6 py-14">
+        <div className="max-w-md mx-auto text-center">
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl mb-6">Visit us</h2>
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <MapPin size={16} color={COPPER} />
+            <span style={{ fontFamily: "Inter", color: INK }} className="text-sm">{CAFE_ADDRESS}</span>
+          </div>
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <Clock size={16} color={COPPER} />
+            <span style={{ fontFamily: "Inter", color: INK }} className="text-sm">{CAFE_HOURS}</span>
+          </div>
+          <a href={CAFE_INSTAGRAM} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 mt-3">
+            <Instagram size={16} color={COPPER} />
+            <span style={{ fontFamily: "Inter", color: COPPER }} className="text-sm underline">Follow us</span>
+          </a>
+        </div>
+      </div>
+
+      <div className="px-6 py-8 text-center">
+        <p style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Dining in? Scan the QR code on your table to order.</p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------- staff PIN gate ---------------------------------- */
 
 function StaffGate({ onUnlock }) {
   const [pin, setPin] = useState("");
@@ -127,6 +194,8 @@ function StaffGate({ onUnlock }) {
   );
 }
 
+/* ---------------------------------- top nav ---------------------------------- */
+
 function TopNav({ view, setView, table, setTable, tableCount, onLogout }) {
   const tabs = [
     { id: "customer", label: "Preview menu", icon: Coffee },
@@ -165,6 +234,8 @@ function TopNav({ view, setView, table, setTable, tableCount, onLogout }) {
     </div>
   );
 }
+
+/* ---------------------------------- customer view ---------------------------------- */
 
 function CustomerView({ table, menu, orders, now, refresh }) {
   const [step, setStep] = useState("browse");
@@ -383,6 +454,8 @@ function CustomerView({ table, menu, orders, now, refresh }) {
   );
 }
 
+/* ---------------------------------- kitchen view ---------------------------------- */
+
 function TicketCard({ order, now, onAdvance, onMarkPaid, canManagePayments }) {
   const meta = STATUS_META[order.status];
   const next = { new: "preparing", preparing: "ready", ready: "served" }[order.status];
@@ -463,6 +536,8 @@ function KitchenView({ orders, now, refresh, canManagePayments }) {
   );
 }
 
+/* ---------------------------------- sales history view ---------------------------------- */
+
 function HistoryView({ orders, onMarkPaid }) {
   const [filter, setFilter] = useState("today");
   const todayStr = new Date().toDateString();
@@ -528,6 +603,8 @@ function HistoryView({ orders, onMarkPaid }) {
   );
 }
 
+/* ---------------------------------- QR admin view ---------------------------------- */
+
 function QRAdminView({ tableCount, setTableCount, onPreview }) {
   const [draft, setDraft] = useState(tableCount);
   const origin = window.location.origin;
@@ -536,7 +613,7 @@ function QRAdminView({ tableCount, setTableCount, onPreview }) {
       <div className="max-w-5xl mx-auto">
         <h1 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl mb-1">Table QR codes</h1>
         <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mb-4 max-w-2xl">
-          Print one card per table. Each code links straight to <code style={{ fontFamily: "JetBrains Mono" }}>{origin}/?table=N</code>, so scanning it opens the menu with that table pre-selected.
+          Print one card per table. Each code links straight to <code style={{ fontFamily: "JetBrains Mono" }}>{origin}/order?table=N</code>, so scanning it opens the menu with that table pre-selected.
         </p>
         <div style={{ background: "#fff", border: `1px solid ${GOLD}55` }} className="rounded-xl p-4 mb-5 max-w-sm">
           <label style={{ fontFamily: "Inter", color: INK }} className="text-xs font-semibold block mb-2">Number of tables</label>
@@ -547,7 +624,7 @@ function QRAdminView({ tableCount, setTableCount, onPreview }) {
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => {
-            const url = `${origin}/?table=${n}`;
+            const url = `${origin}/order?table=${n}`;
             const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(url)}`;
             return (
               <div key={n} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-3 text-center">
@@ -571,10 +648,14 @@ function QRAdminView({ tableCount, setTableCount, onPreview }) {
   );
 }
 
+/* ---------------------------------- app ---------------------------------- */
+
 export default function App() {
+  const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
   const tableParam = params.get("table");
-  const isCustomerLink = Boolean(tableParam);
+  const isOrderPath = path === "/order";
+  const isStaffPath = path === STAFF_PATH;
 
   const [view, setView] = useState("customer");
   const [table, setTable] = useState(Number(tableParam) || 1);
@@ -640,10 +721,17 @@ export default function App() {
     );
   }
 
-  if (isCustomerLink) {
+  // Public landing page — anyone visiting the plain domain
+  if (!isOrderPath && !isStaffPath) {
+    return <LandingPage menu={menu} />;
+  }
+
+  // Customer ordering — /order?table=N, reached only via QR code
+  if (isOrderPath) {
     return <CustomerView table={table} menu={menu} orders={orders} now={now} refresh={refresh} />;
   }
 
+  // Staff area — only reachable at the secret STAFF_PATH
   if (!staffRole) {
     return <StaffGate onUnlock={(role) => setStaffRole(role)} />;
   }
@@ -671,4 +759,4 @@ export default function App() {
       {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
     </div>
   );
-                           }
+}
