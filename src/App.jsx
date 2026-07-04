@@ -5,6 +5,8 @@ import {
   Lock, History as HistoryIcon, LogOut, Download, MapPin, Clock, Instagram,
   CalendarCheck, Phone, Users,
 } from "lucide-react";
+import { motion } from "framer-motion";
+import SnakeGame from "./SnakeGame";
 import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentinisocial50";
@@ -146,6 +148,7 @@ function LandingPage({ menu }) {
     { id: "about", label: "About" },
     { id: "menu", label: "Menu" },
     { id: "gallery", label: "Gallery" },
+    { id: "play", label: "Play" },
     { id: "reservation", label: "Reservation" },
     { id: "contact", label: "Contact" },
   ];
@@ -165,22 +168,28 @@ function LandingPage({ menu }) {
         </div>
       </div>
 
-      <div id="home" style={{ background: `linear-gradient(180deg, rgba(42,27,18,0.55), rgba(42,27,18,0.85)), url(/images/hero.jpg)`, backgroundSize: "cover", backgroundPosition: "center" }} className="px-6 py-28 text-center">
-        <div style={{ color: GOLD, fontFamily: "Inter" }} className="text-xs uppercase tracking-[0.25em] mb-3">Welcome to</div>
-        <h1 style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-5xl mb-4">{CAFE_NAME}</h1>
-        <p style={{ fontFamily: "Inter", color: "#e8dfc9" }} className="text-sm max-w-md mx-auto mb-7">{CAFE_TAGLINE}</p>
-        <a href="#reservation" style={{ background: COPPER, color: "#fff", fontFamily: "Inter" }} className="inline-block text-sm font-semibold px-6 py-3 rounded-full transition-transform hover:scale-105">
+      <div id="home" style={{ background: `linear-gradient(180deg, rgba(42,27,18,0.55), rgba(42,27,18,0.85)), url(/images/hero.jpg)`, backgroundSize: "cover", backgroundPosition: "center", position: "relative", overflow: "hidden" }} className="px-6 py-28 text-center">
+        <motion.div animate={{ y: [0, -14, 0] }} transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }} style={{ position: "absolute", top: "18%", left: "8%", opacity: 0.35 }}>
+          <Coffee size={36} color={GOLD} />
+        </motion.div>
+        <motion.div animate={{ y: [0, 14, 0] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }} style={{ position: "absolute", top: "65%", right: "10%", opacity: 0.3 }}>
+          <Coffee size={28} color={GOLD} />
+        </motion.div>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }} style={{ color: GOLD, fontFamily: "Inter" }} className="text-xs uppercase tracking-[0.25em] mb-3">Welcome to</motion.div>
+        <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.15 }} style={{ fontFamily: "Fraunces", color: PAPER, fontStyle: "italic" }} className="text-5xl mb-4">{CAFE_NAME}</motion.h1>
+        <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.3 }} style={{ fontFamily: "Inter", color: "#e8dfc9" }} className="text-sm max-w-md mx-auto mb-7">{CAFE_TAGLINE}</motion.p>
+        <motion.a initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.45 }} whileHover={{ scale: 1.08 }} href="#reservation" style={{ background: COPPER, color: "#fff", fontFamily: "Inter" }} className="inline-block text-sm font-semibold px-6 py-3 rounded-full">
           Reserve a table
-        </a>
+        </motion.a>
       </div>
 
-      <div id="about" className="max-w-5xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-8 items-center">
+      <motion.div id="about" initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.7 }} className="max-w-5xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-8 items-center">
         <img src="/images/about.jpg" alt={CAFE_NAME} className="rounded-2xl w-full h-72 object-cover" style={{ border: `1px solid ${GOLD}55` }} />
         <div>
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl mb-4">Our story</h2>
           <p style={{ fontFamily: "Inter", color: INK }} className="text-base leading-relaxed">{CAFE_ABOUT}</p>
         </div>
-      </div>
+      </motion.div>
 
       <div id="menu" style={{ background: "#EDE3D0" }} className="px-6 py-16">
         <div className="max-w-4xl mx-auto">
@@ -188,24 +197,32 @@ function LandingPage({ menu }) {
           <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm text-center mb-8">Scan the QR code on your table to see the full menu and order.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             {categories.map((cat) => (
-              <div key={cat} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-5 transition-shadow hover:shadow-lg">
+              <motion.div key={cat} whileHover={{ y: -6, boxShadow: "0 12px 24px rgba(0,0,0,0.12)" }} style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-5">
                 <div style={{ fontFamily: "Fraunces", color: COPPER }} className="text-lg mb-2">{cat}</div>
                 {menu.filter((m) => m.category === cat).slice(0, 3).map((item) => (
                   <div key={item.id} style={{ fontFamily: "Inter", color: INK }} className="text-sm py-0.5">{item.name}</div>
                 ))}
                 <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-2 italic">& more on our full menu</div>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
       </div>
 
-      <div id="gallery" className="max-w-5xl mx-auto px-6 py-16">
+<div id="gallery" className="max-w-5xl mx-auto px-6 py-16">
         <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl text-center mb-8">A look inside</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((n) => (
             <img key={n} src={`/images/gallery-${n}.jpg`} alt="" className="rounded-xl w-full h-40 object-cover transition-transform hover:scale-[1.03]" style={{ border: `1px solid ${GOLD}55` }} />
           ))}
+        </div>
+      </div>
+
+      <div id="play" style={{ background: "#EDE3D0" }} className="px-6 py-16">
+        <div className="max-w-md mx-auto text-center">
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl mb-2">While you wait...</h2>
+          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mb-6">Play Bean Snake and see if you can top the leaderboard.</p>
+          <SnakeGame />
         </div>
       </div>
 
