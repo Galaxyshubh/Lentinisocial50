@@ -11,7 +11,7 @@ import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentinisocial50";
 const CURRENCY = "₹";
-const UPI_ID = "shub426soni@oksbi";
+const UPI_ID = "9828845123-2@ybl";
 const OWNER_PIN = "198145";
 const KITCHEN_PIN = "198739";
 const STAFF_PATH = "/staff-k7m2qz";
@@ -148,7 +148,6 @@ function LandingPage({ menu }) {
     { id: "about", label: "About" },
     { id: "menu", label: "Menu" },
     { id: "gallery", label: "Gallery" },
-    { id: "play", label: "Play" },
     { id: "reservation", label: "Reservation" },
     { id: "contact", label: "Contact" },
   ];
@@ -215,14 +214,6 @@ function LandingPage({ menu }) {
           {[1, 2, 3, 4].map((n) => (
             <img key={n} src={`/images/gallery-${n}.jpg`} alt="" className="rounded-xl w-full h-40 object-cover transition-transform hover:scale-[1.03]" style={{ border: `1px solid ${GOLD}55` }} />
           ))}
-        </div>
-      </div>
-
-      <div id="play" style={{ background: "#EDE3D0" }} className="px-6 py-16">
-        <div className="max-w-md mx-auto text-center">
-          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-3xl mb-2">While you wait...</h2>
-          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mb-6">Play Bean Snake and see if you can top the leaderboard.</p>
-          <SnakeGame />
         </div>
       </div>
 
@@ -382,6 +373,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
   const [placing, setPlacing] = useState(false);
   const [payMethod, setPayMethod] = useState(null);
   const [confirmedId, setConfirmedId] = useState(null);
+  const [showGame, setShowGame] = useState(false);
 
   useEffect(() => {
     if (menu.length && !activeCat) setActiveCat(menu[0].category);
@@ -479,10 +471,22 @@ function CustomerView({ table, menu, orders, now, refresh }) {
               </div>
             ))}
           </div>
-          <button onClick={() => setStep("browse")} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="mt-8 w-full py-3 rounded-full text-sm font-medium">
+          <button onClick={() => setShowGame(true)} style={{ background: SAGE, color: "#fff", fontFamily: "Inter" }} className="mt-4 w-full py-3 rounded-full text-sm font-medium">
+            🎮 Play while you wait
+          </button>
+          <button onClick={() => setStep("browse")} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="mt-3 w-full py-3 rounded-full text-sm font-medium">
             Order more from Table {table}
           </button>
         </div>
+
+        {showGame && (
+          <div style={{ background: "rgba(42,27,18,0.9)" }} className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+            <div className="relative">
+              <button onClick={() => setShowGame(false)} style={{ background: "#fff", color: INK }} className="absolute -top-3 -right-3 w-8 h-8 rounded-full flex items-center justify-center font-bold z-10 shadow-lg">✕</button>
+              <SnakeGame />
+            </div>
+          </div>
+        )}
       </div>
     );
   }
