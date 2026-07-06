@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { jsPDF } from "jspdf";
 import SnakeGame from "./SnakeGame";
 import { supabase } from "./supabaseClient";
 
@@ -135,9 +136,45 @@ function minutesAgo(ts, now) {
 
 function paymentLabel(order) {
   if (order.paymentStatus === "paid") {
-    return order.paymentMethod === "upi" ? "Paid via UPI" : "Cash received";
+    if (order.paymentMethod === "upi") return "Paid via UPI";
+    if (order.paymentMethod === "card") return "Paid by card";
+    return "Cash received";
   }
-  return order.paymentMethod === "upi" ? "UPI — unconfirmed" : "Cash due";
+  if (order.paymentMethod === "upi") return "UPI — unconfirmed";
+  if (order.paymentMethod === "card") return "Card — unconfirmed";
+  return "Cash due";
+}
+
+function generateBillPDF(order, cafeName) {
+  const doc = new jsPDF();
+  let y = 40;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(18);
+  doc.text(cafeName, 40, y); y += 25;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+  doc.text(`Order #${order.id.slice(-5).toUpperCase()}`, 40, y); y += 15;
+  doc.text(`Date: ${new Date(order.createdAt).toLocaleString()}`, 40, y); y += 15;
+  doc.text(`Table: ${order.table}`, 40, y); y += 15;
+  doc.text(`Customer: ${order.customerName || "-"}`, 40, y); y += 15;
+  doc.text(`Phone: ${order.customerPhone || "-"}`, 40, y); y += 20;
+  doc.line(40, y, 555, y); y += 20;
+  doc.setFont("helvetica", "bold");
+  doc.text("Item", 40, y); doc.text("Qty", 340, y); doc.text("Price", 410, y); doc.text("Total", 490, y);
+  y += 15; doc.setFont("helvetica", "normal");
+  order.items.forEach((i) => {
+    doc.text(i.name, 40, y);
+    doc.text(String(i.qty), 340, y);
+    doc.text(`Rs.${i.price}`, 410, y);
+    doc.text(`Rs.${i.price * i.qty}`, 490, y);
+    y += 16;
+  });
+  y += 8; doc.line(40, y, 555, y); y += 20;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+  doc.text(`Total: Rs.${order.subtotal}`, 400, y); y += 20;
+  doc.setFontSize(10); doc.setFont("helvetica", "normal");
+  doc.text(`Payment method: ${order.paymentMethod.toUpperCase()}`, 40, y); y += 15;
+  doc.text(`Payment status: ${order.paymentStatus === "paid" ? "PAID" : "PENDING"}`, 40, y); y += 25;
+  doc.setFontSize(9); doc.text("Thank you for visiting!", 40, y);
+  doc.save(`bill-${order.id.slice(-5).toUpperCase()}.pdf`);
 }
 
 function imgSrc(url) {
@@ -405,8 +442,9 @@ function OverviewPage({ orders }) {
 
   const cashTotal = orders.filter((o) => o.paymentMethod === "cash").reduce((s, o) => s + o.subtotal, 0);
   const upiTotal = orders.filter((o) => o.paymentMethod === "upi").reduce((s, o) => s + o.subtotal, 0);
-  const pieData = [{ name: "Cash", value: cashTotal || 0.0001 }, { name: "UPI", value: upiTotal || 0.0001 }];
-  const pieColors = [SAGE, COPPER];
+  const cardTotal = orders.filter((o) => o.paymentMethod === "card").reduce((s, o) => s + o.subtotal, 0);
+  const pieData = [{ name: "Cash", value: cashTotal || 0.0001 }, { name: "UPI", value: upiTotal || 0.0001 }, { name: "Card", value: cardTotal || 0.0001 }];
+  const pieColors = [SAGE, COPPER, GOLD];
 
   const recent = [...orders].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
 
@@ -453,9 +491,10 @@ function OverviewPage({ orders }) {
               <Tooltip />
             </PieChart>
           </ResponsiveContainer>
-          <div className="flex justify-center gap-4 mt-1">
+          <div className="flex justify-center gap-3 mt-1 flex-wrap">
             <div style={{ fontFamily: "Inter", color: SAGE }} className="text-xs">● Cash {CURRENCY}{cashTotal}</div>
             <div style={{ fontFamily: "Inter", color: COPPER }} className="text-xs">● UPI {CURRENCY}{upiTotal}</div>
+            <div style={{ fontFamily: "Inter", color: GOLD }} className="text-xs">● Card {CURRENCY}{cardTotal}</div>
           </div>
         </div>
       </div>
@@ -500,7 +539,7 @@ function TicketCard({ order, now, onAdvance, onMarkPaid, canManagePayments }) {
         <div className="flex items-center justify-between mt-3">
           <span style={{ fontFamily: "Inter", color: order.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[11px] font-semibold">{paymentLabel(order)}</span>
           {order.paymentStatus === "due" && (
-            <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">Mark {order.paymentMethod === "upi" ? "UPI" : "cash"} received</button>
+            <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">Mark {order.paymentMethod === "upi" ? "UPI" : order.paymentMethod === "card" ? "card" : "cash"} received</button>
           )}
         </div>
       )}
@@ -556,7 +595,8 @@ function PaymentsView({ orders, onMarkPaid }) {
   const [search, setSearch] = useState("");
   const cashTotal = orders.filter((o) => o.paymentMethod === "cash").reduce((s, o) => s + o.subtotal, 0);
   const upiTotal = orders.filter((o) => o.paymentMethod === "upi").reduce((s, o) => s + o.subtotal, 0);
-  const total = cashTotal + upiTotal;
+  const cardTotal = orders.filter((o) => o.paymentMethod === "card").reduce((s, o) => s + o.subtotal, 0);
+  const total = cashTotal + upiTotal + cardTotal;
 
   const filtered = orders.filter((o) => {
     if (!search) return true;
@@ -578,12 +618,12 @@ function PaymentsView({ orders, onMarkPaid }) {
       <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
         <h1 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl">Payments & Transactions</h1>
         <button onClick={exportCSV} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-full font-semibold">
-          <Download size={13} /> Export CSV
+          <Download size={13} /> Export to Excel (CSV)
         </button>
       </div>
       <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mb-5">Review all customer transactions.</p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
           <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Total Revenue</div>
           <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-xl font-bold">{CURRENCY}{total}</div>
@@ -595,6 +635,10 @@ function PaymentsView({ orders, onMarkPaid }) {
         <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
           <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">UPI Total</div>
           <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xl font-bold">{CURRENCY}{upiTotal}</div>
+        </div>
+        <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
+          <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Card Total</div>
+          <div style={{ fontFamily: "JetBrains Mono", color: GOLD }} className="text-xl font-bold">{CURRENCY}{cardTotal}</div>
         </div>
       </div>
 
@@ -610,7 +654,10 @@ function PaymentsView({ orders, onMarkPaid }) {
             <div className="text-right">
               <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-sm font-bold">{CURRENCY}{o.subtotal}</div>
               <div style={{ fontFamily: "Inter", color: o.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[10px] font-semibold">{paymentLabel(o)}</div>
-              {o.paymentStatus === "due" && (<button onClick={() => onMarkPaid(o.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[10px] font-semibold underline mt-1">Mark received</button>)}
+              <div className="flex gap-2 justify-end mt-1">
+                {o.paymentStatus === "due" && (<button onClick={() => onMarkPaid(o.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[10px] font-semibold underline">Mark received</button>)}
+                <button onClick={() => generateBillPDF(o, CAFE_NAME)} style={{ color: COPPER, fontFamily: "Inter" }} className="text-[10px] font-semibold underline">PDF</button>
+              </div>
             </div>
           </div>
         ))}
@@ -853,6 +900,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
   const subtotal = detailed.reduce((s, i) => s + i.price * i.qty, 0);
   const totalCount = detailed.reduce((s, i) => s + i.qty, 0);
   const phoneValid = /^[0-9]{7,15}$/.test(phone.replace(/\D/g, ""));
+  const nameValid = name.trim().length > 0;
 
   async function placeOrder(method) {
     setPlacing(true);
@@ -883,7 +931,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
         <div className="max-w-md mx-auto text-center">
           <div style={{ background: SAGE }} className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 color="#fff" size={32} /></div>
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Order placed</h2>
-          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">Table {table} · {live?.paymentMethod === "upi" ? "Complete payment in your UPI app" : "Pay with cash at counter"}</p>
+          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">Table {table} · {live?.paymentMethod === "upi" ? "Complete payment in your UPI app" : live?.paymentMethod === "card" ? "Pay by card at counter" : "Pay with cash at counter"}</p>
           {live?.paymentMethod === "upi" && live?.paymentStatus === "due" && (
             <div className="mt-4">
               <img src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(CAFE_NAME)}&am=${live.subtotal}&cu=INR&tn=${encodeURIComponent("Table " + table + " order")}`)}`} alt="Scan to pay via UPI" className="mx-auto rounded-lg" style={{ border: `1px solid ${GOLD}88` }} />
@@ -891,10 +939,19 @@ function CustomerView({ table, menu, orders, now, refresh }) {
             </div>
           )}
           <div className="mt-6 bg-white rounded-xl p-4 text-left" style={{ border: `1px solid ${GOLD}55` }}>
-            <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs mb-2 tracking-widest">#{confirmedId.slice(-5).toUpperCase()}</div>
+            <div className="flex items-center justify-between mb-2">
+              <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs tracking-widest">#{confirmedId.slice(-5).toUpperCase()}</div>
+              <span style={{ background: live?.paymentStatus === "paid" ? `${SAGE}1A` : `${CLAY}1A`, color: live?.paymentStatus === "paid" ? SAGE : CLAY, fontFamily: "Inter" }} className="text-[10px] font-bold px-2 py-1 rounded-full uppercase">
+                {live?.paymentStatus === "paid" ? "Paid" : "Payment Pending"}
+              </span>
+            </div>
+            <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mb-2">{live?.customerName} · {live?.customerPhone}</div>
             {live?.items.map((i) => (<div key={i.id} style={{ fontFamily: "Inter", color: INK }} className="flex justify-between text-sm py-1"><span>{i.qty}× {i.name}</span><span style={{ fontFamily: "JetBrains Mono" }}>{CURRENCY}{i.price * i.qty}</span></div>))}
             <div style={{ borderTop: `1px dashed ${GOLD}88`, fontFamily: "JetBrains Mono", color: INK }} className="flex justify-between text-sm font-semibold pt-2 mt-2"><span style={{ fontFamily: "Inter" }}>Total</span><span>{CURRENCY}{live?.subtotal}</span></div>
           </div>
+          <button onClick={() => generateBillPDF(live, CAFE_NAME)} style={{ border: `1.5px solid ${COPPER}`, color: COPPER, fontFamily: "Inter" }} className="mt-3 w-full py-2.5 rounded-full text-sm font-semibold">
+            Download bill (PDF)
+          </button>
           <div className="mt-6 flex justify-between">
             {steps.map((s, i) => (
               <div key={s} className="flex-1 flex flex-col items-center">
@@ -917,22 +974,18 @@ function CustomerView({ table, menu, orders, now, refresh }) {
       </div>
     );
   }
-
-  if (step === "pay") {
-    return (
-      <div style={{ background: PAPER, minHeight: "100vh" }} className="px-4 py-6">
-        <div className="max-w-md mx-auto">
-          <button onClick={() => setStep("cart")} style={{ color: INK, fontFamily: "Inter" }} className="flex items-center gap-1 text-sm mb-4"><ArrowLeft size={16} /> Back to cart</button>
-          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-xl font-semibold mb-4">Choose payment</h2>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name (optional)" style={{ fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2.5 text-sm mb-3 bg-white" />
+  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name (required)" style={{ fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2.5 text-sm mb-3 bg-white" />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone number (required)" type="tel" style={{ fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2.5 text-sm mb-4 bg-white" />
           <button onClick={() => setPayMethod("upi")} style={{ border: `2px solid ${payMethod === "upi" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
             <Smartphone color={COPPER} size={20} /><div><div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay via UPI</div><div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Opens your UPI app · confirmed by staff</div></div>
           </button>
+          <button onClick={() => setPayMethod("card")} style={{ border: `2px solid ${payMethod === "card" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
+            <CreditCard color={COPPER} size={20} /><div><div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay by card</div><div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Card machine at counter · confirmed by staff</div></div>
+          </button>
           <button onClick={() => setPayMethod("cash")} style={{ border: `2px solid ${payMethod === "cash" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-6 text-left">
             <Banknote color={SAGE} size={20} /><div><div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Cash at counter</div><div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Pay when your order arrives</div></div>
           </button>
-          <button disabled={!payMethod || !phoneValid || placing} onClick={() => placeOrder(payMethod)} style={{ background: payMethod && phoneValid ? INK : "#c9bfa8", color: PAPER, fontFamily: "Inter" }} className="w-full py-3.5 rounded-full text-sm font-medium flex items-center justify-center gap-2">
+          <button disabled={!payMethod || !nameValid || !phoneValid || placing} onClick={() => placeOrder(payMethod)} style={{ background: payMethod && nameValid && phoneValid ? INK : "#c9bfa8", color: PAPER, fontFamily: "Inter" }} className="w-full py-3.5 rounded-full text-sm font-medium flex items-center justify-center gap-2">
             {placing ? (<><Loader2 className="animate-spin" size={16} /> Placing order…</>) : (`Place order · ${CURRENCY}${subtotal}`)}
           </button>
         </div>
