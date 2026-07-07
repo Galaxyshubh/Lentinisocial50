@@ -3,10 +3,10 @@ import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
   ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
   Lock, LogOut, Download, MapPin, Clock, Instagram, CalendarCheck, Phone,
-  Users, LayoutGrid, CreditCard, Utensils, Menu as MenuIcon, X, Pencil, Trash2,
+  Users, LayoutGrid, CreditCard, Utensils, Menu as MenuIcon, X, Pencil, Trash2, Table2,
 } from "lucide-react";
 import { motion } from "framer-motion";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar } from "recharts";
 import { jsPDF } from "jspdf";
 import SnakeGame from "./SnakeGame";
 import { supabase } from "./supabaseClient";
@@ -371,6 +371,7 @@ function Sidebar({ view, setView, onLogout, mobileOpen, setMobileOpen }) {
     { id: "kitchen", label: "Kitchen", icon: ChefHat },
     { id: "payments", label: "Payments", icon: CreditCard },
     { id: "customers", label: "Customers", icon: Users },
+    { id: "tables", label: "Tables", icon: Table2 },
     { id: "menu", label: "Menu", icon: Utensils },
     { id: "reservations", label: "Reservations", icon: CalendarCheck },
     { id: "qr", label: "QR Codes", icon: QrCode },
@@ -584,6 +585,80 @@ function KitchenView({ orders, now, refresh, canManagePayments }) {
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------- table performance ---------------------------------- */
+
+function TablesView({ orders, tableCount }) {
+  const stats = Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => {
+    const tableOrders = orders.filter((o) => o.table === n);
+    const revenue = tableOrders.reduce((s, o) => s + o.subtotal, 0);
+    const customers = new Set(tableOrders.map((o) => o.customerPhone).filter(Boolean)).size;
+    const avg = tableOrders.length ? Math.round(revenue / tableOrders.length) : 0;
+    return { table: n, label: `T${n}`, orders: tableOrders.length, revenue, customers, avg };
+  }).sort((a, b) => b.revenue - a.revenue);
+
+  const totalRevenue = stats.reduce((s, t) => s + t.revenue, 0);
+  const totalOrders = stats.reduce((s, t) => s + t.orders, 0);
+  const busiest = stats[0];
+  const chartData = [...stats].sort((a, b) => a.table - b.table);
+
+  return (
+    <div style={{ background: PAPER, minHeight: "100vh" }} className="p-4 md:p-6">
+      <h1 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl mb-1">Table Performance</h1>
+      <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mb-5">Revenue, orders, and customers per table.</p>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
+          <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Total Revenue</div>
+          <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-xl font-bold">{CURRENCY}{totalRevenue}</div>
+        </div>
+        <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
+          <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Total Orders</div>
+          <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-xl font-bold">{totalOrders}</div>
+        </div>
+        <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4 col-span-2 md:col-span-1">
+          <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Top Table</div>
+          <div style={{ fontFamily: "JetBrains Mono", color: SAGE }} className="text-xl font-bold">{busiest ? `T${busiest.table}` : "-"}</div>
+        </div>
+        <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
+          <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Avg per Order</div>
+          <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xl font-bold">{CURRENCY}{totalOrders ? Math.round(totalRevenue / totalOrders) : 0}</div>
+        </div>
+      </div>
+
+      <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4 mb-6">
+        <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold mb-3">Revenue by table</div>
+        <ResponsiveContainer width="100%" height={220}>
+          <BarChart data={chartData}>
+            <XAxis dataKey="label" tick={{ fontSize: 11, fontFamily: "Inter" }} stroke={FADE} />
+            <YAxis tick={{ fontSize: 11, fontFamily: "Inter" }} stroke={FADE} />
+            <Tooltip />
+            <Bar dataKey="revenue" fill={COPPER} radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
+        <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold mb-3">All tables, ranked by revenue</div>
+        {stats.map((t, i) => (
+          <div key={t.table} className="flex items-center justify-between py-2.5" style={{ borderBottom: "1px solid #f0e9d8" }}>
+            <div className="flex items-center gap-3">
+              <span style={{ fontFamily: "JetBrains Mono", color: FADE }} className="text-xs w-5">{i + 1}</span>
+              <div>
+                <div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Table {t.table}</div>
+                <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">{t.orders} orders · {t.customers} customers</div>
+              </div>
+            </div>
+            <div className="text-right">
+              <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-sm font-bold">{CURRENCY}{t.revenue}</div>
+              <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px]">avg {CURRENCY}{t.avg}</div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -1126,7 +1201,7 @@ export default function App() {
     );
   }
 
-  const titles = { overview: "Dashboard", kitchen: "Kitchen", payments: "Payments", customers: "Customers", menu: "Menu", reservations: "Reservations", qr: "QR Codes", preview: "Preview Menu" };
+ const titles = { overview: "Dashboard", kitchen: "Kitchen", payments: "Payments", customers: "Customers", tables: "Tables", menu: "Menu", reservations: "Reservations", qr: "QR Codes", preview: "Preview Menu" };
 
   return (
     <div style={{ fontFamily: "Inter" }} className="min-h-screen md:flex">
@@ -1137,6 +1212,7 @@ export default function App() {
         {view === "kitchen" && <KitchenView orders={orders} now={now} refresh={refresh} canManagePayments={true} />}
         {view === "payments" && <PaymentsView orders={orders} onMarkPaid={async (id) => { await markOrderPaid(id); refresh(); }} />}
         {view === "customers" && <CustomersView orders={orders} />}
+        {view === "tables" && <TablesView orders={orders} tableCount={tableCount} />}
         {view === "menu" && <MenuManagementView menu={menu} refreshMenu={refreshMenu} />}
         {view === "reservations" && <ReservationsView />}
         {view === "qr" && <QRAdminView tableCount={tableCount} setTableCount={setTableCount} onPreview={previewTable} />}
