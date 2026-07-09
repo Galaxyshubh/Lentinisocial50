@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
   ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
@@ -173,6 +173,25 @@ function generateBillPDF(order, cafeName) {
   doc.text(`Payment status: ${order.paymentStatus === "paid" ? "PAID" : "PENDING"}`, 40, y); y += 25;
   doc.setFontSize(9); doc.text("Thank you for visiting!", 40, y);
   doc.save(`bill-${order.id.slice(-5).toUpperCase()}.pdf`);
+}
+
+function playNotificationSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const playTone = (freq, start, duration) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      osc.type = "sine";
+      gain.gain.setValueAtTime(0.3, ctx.currentTime + start);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
+      osc.start(ctx.currentTime + start);
+      osc.stop(ctx.currentTime + start + duration);
+    };
+    playTone(880, 0, 0.15);
+    playTone(660, 0.18, 0.25);
+  } catch (e) { console.error(e); }
 }
 
 function imgSrc(url) {
@@ -865,6 +884,12 @@ function ReservationsView() {
   useEffect(() => { load(); }, [load]);
   async function setStatus(id, status) { await updateReservationStatus(id, status); load(); }
   const statusColor = { pending: CLAY, confirmed: SAGE, cancelled: FADE };
+  function waLink(phone, r) {
+    const digits = phone.replace(/\D/g, "");
+    const withCountry = digits.length === 10 ? "91" + digits : digits;
+    const msg = `Hi ${r.name}, your table for ${r.party_size} on ${r.reservation_date} at ${r.reservation_time} at ${CAFE_NAME} is confirmed! See you soon.`;
+    return `https://wa.me/${withCountry}?text=${encodeURIComponent(msg)}`;
+  }
 
   return (
     <div style={{ background: PAPER, minHeight: "100vh" }} className="p-4 md:p-6">
@@ -888,6 +913,11 @@ function ReservationsView() {
               <button onClick={() => setStatus(r.id, "confirmed")} style={{ background: SAGE, color: "#fff", fontFamily: "Inter" }} className="flex-1 py-2 rounded-full text-xs font-semibold">Confirm</button>
               <button onClick={() => setStatus(r.id, "cancelled")} style={{ border: `1px solid ${CLAY}`, color: CLAY, fontFamily: "Inter" }} className="flex-1 py-2 rounded-full text-xs font-semibold">Decline</button>
             </div>
+          )}
+          {r.status === "confirmed" && (
+            <a href={waLink(r.phone, r)} target="_blank" rel="noreferrer" style={{ background: "#25D366", color: "#fff", fontFamily: "Inter" }} className="mt-3 flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-semibold">
+              Send WhatsApp confirmation
+            </a>
           )}
         </div>
       ))}
@@ -1145,6 +1175,12 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => { const r = localStorage.getItem("staff_role"); if (r) setStaffRole(r); }, []);
+  const prevNewCountRef = useRef(0);
+  useEffect(() => {
+    const newCount = orders.filter((o) => o.status === "new").length;
+    if (staffRole && newCount > prevNewCountRef.current) playNotificationSound();
+    prevNewCountRef.current = newCount;
+  }, [orders, staffRole]);
   function logout() { localStorage.removeItem("staff_role"); setStaffRole(null); }
 
   const refresh = useCallback(async () => { setOrders(await fetchOrders()); }, []);
