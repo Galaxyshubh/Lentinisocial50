@@ -13,7 +13,7 @@ import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentini Social 50";
 const CURRENCY = "₹";
-const UPI_ID = "yourcafe@okaxis";
+const UPI_ID = "shub426soni@oksbi";
 const OWNER_PIN = "198145";
 const KITCHEN_PIN = "198739";
 const STAFF_PATH = "/staff-k7m2qz";
