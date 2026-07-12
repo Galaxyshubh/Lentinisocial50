@@ -3,7 +3,7 @@ import {
   Coffee, ShoppingCart, Plus, Minus, Check, ChefHat, QrCode,
   ArrowLeft, Smartphone, Banknote, Loader2, CheckCircle2, Eye, RefreshCcw,
   Lock, LogOut, Download, MapPin, Clock, Instagram, CalendarCheck, Phone,
-  Users, LayoutGrid, CreditCard, Utensils, Menu as MenuIcon, X, Pencil, Trash2, Table2,
+  Users, LayoutGrid, CreditCard, Utensils, Menu as MenuIcon, X, Pencil, Trash2, Table2, Upload,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar } from "recharts";
@@ -806,7 +806,26 @@ function MenuManagementView({ menu, refreshMenu }) {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: "", price: "", category: "", desc: "", imageUrl: "" });
   const [showForm, setShowForm] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const categories = [...new Set(menu.map((m) => m.category))];
+
+  async function handleFileUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const path = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.]/g, "")}`;
+      const { error } = await supabase.storage.from("menu-images").upload(path, file);
+      if (error) throw error;
+      const { data } = supabase.storage.from("menu-images").getPublicUrl(path);
+      setForm((f) => ({ ...f, imageUrl: data.publicUrl }));
+    } catch (err) {
+      alert("Upload failed — check your internet connection and try again.");
+      console.error(err);
+    } finally {
+      setUploading(false);
+    }
+  }
 
   function openNew() { setEditing(null); setForm({ name: "", price: "", category: categories[0] || "Coffee", desc: "", imageUrl: "" }); setShowForm(true); }
   function openEdit(item) { setEditing(item.id); setForm({ name: item.name, price: item.price, category: item.category, desc: item.desc, imageUrl: item.imageUrl || "" }); setShowForm(true); }
@@ -867,8 +886,14 @@ function MenuManagementView({ menu, refreshMenu }) {
             <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2 text-sm mb-3" />
             <label style={{ fontFamily: "Inter", color: FADE }} className="text-xs block mb-1">Description</label>
             <textarea value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} rows={2} style={{ border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2 text-sm mb-3 resize-none" />
-            <label style={{ fontFamily: "Inter", color: FADE }} className="text-xs block mb-1">Photo filename (uploaded to public/images/menu/)</label>
-            <input value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="menu/latte.jpg" style={{ border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2 text-sm mb-4" />
+            <label style={{ fontFamily: "Inter", color: FADE }} className="text-xs block mb-1">Photo</label>
+            {form.imageUrl && (
+              <img src={form.imageUrl} alt="" className="w-full h-32 object-cover rounded-lg mb-2" style={{ border: `1px solid ${GOLD}88` }} />
+            )}
+            <label style={{ border: `1.5px dashed ${GOLD}`, color: COPPER, fontFamily: "Inter" }} className="w-full flex items-center justify-center gap-2 py-3 rounded-lg text-sm font-semibold mb-4 cursor-pointer">
+              {uploading ? (<><Loader2 className="animate-spin" size={16} /> Uploading…</>) : (<><Upload size={16} /> {form.imageUrl ? "Change photo" : "Upload photo"}</>)}
+              <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" disabled={uploading} />
+            </label>
             <button onClick={save} style={{ background: COPPER, color: "#fff", fontFamily: "Inter" }} className="w-full py-3 rounded-full text-sm font-semibold">Save item</button>
           </div>
         </div>
