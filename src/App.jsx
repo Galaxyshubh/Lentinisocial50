@@ -550,8 +550,7 @@ function TicketCard({ order, now, onAdvance, onMarkPaid, canManagePayments }) {
         <div className="flex items-center justify-between mt-3">
           <span style={{ fontFamily: "Inter", color: order.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[11px] font-semibold">{paymentLabel(order)}</span>
           {order.paymentStatus === "due" && (
-            <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">Mark {order.paymentMethod === "upi" ? "UPI" : order.paymentMethod === "card" ? "card" : "cash"} received</button>
-          )}
+            <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">Mark {order.paymentMethod === "online" ? "online" : order.paymentMethod === "upi" ? "UPI" : order.paymentMethod === "card" ? "card" : "cash"} received</button>
         </div>
       )}
       {next && (<button onClick={() => onAdvance(order.id, next)} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="w-full mt-3 py-2 rounded-full text-xs font-semibold">{nextLabel}</button>)}
@@ -605,8 +604,8 @@ function PaymentsView({ orders, onMarkPaid }) {
   const cashTotal = orders.filter((o) => o.paymentMethod === "cash").reduce((s, o) => s + o.subtotal, 0);
   const upiTotal = orders.filter((o) => o.paymentMethod === "upi").reduce((s, o) => s + o.subtotal, 0);
   const cardTotal = orders.filter((o) => o.paymentMethod === "card").reduce((s, o) => s + o.subtotal, 0);
-  const total = cashTotal + upiTotal + cardTotal;
-
+  const onlineTotal = orders.filter((o) => o.paymentMethod === "online").reduce((s, o) => s + o.subtotal, 0);
+  const total = cashTotal + upiTotal + cardTotal + onlineTotal;
   const filtered = orders.filter((o) => {
     if (!search) return true;
     const q = search.toLowerCase();
