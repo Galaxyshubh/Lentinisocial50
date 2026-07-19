@@ -13,18 +13,17 @@ import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentini Social 50";
 const CURRENCY = "₹";
-const UPI_ID = "shub426soni@oksbi";
 const CASHFREE_MODE = "sandbox"; // change to "production" when you go live
-const OWNER_PIN = "198145";
-const KITCHEN_PIN = "198739";
+const OWNER_PIN = "1234";
+const KITCHEN_PIN = "5678";
 const STAFF_PATH = "/staff-k7m2qz";
 
 const CAFE_TAGLINE = "Coffee · Food · Conversations";
 const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Every cup is made to order, every dish made with care. Come sit a while.";
-const CAFE_ADDRESS = "1D-72, Near Coffeio, Jai Narayan Vyas Colony, Bikaner, Rajasthan, India - 334001";
-const CAFE_HOURS = "Mon–Sun · 10:00 AM – 10:00 PM";
-const CAFE_PHONE = "+91 9700300837";
-const CAFE_INSTAGRAM = "https://www.instagram.com/lentinisocial50?igsh=N2ZkczI3c2NqOThr";
+const CAFE_ADDRESS = "123 Your Street, Your City";
+const CAFE_HOURS = "Mon–Sun · 8:00 AM – 10:00 PM";
+const CAFE_PHONE = "+91 00000 00000";
+const CAFE_INSTAGRAM = "https://instagram.com/yourcafe";
 
 const INK = "#2A1B12";
 const PAPER = "#F1E8D6";
@@ -178,6 +177,21 @@ function generateBillPDF(order, cafeName) {
   doc.save(`bill-${order.id.slice(-5).toUpperCase()}.pdf`);
 }
 
+function imgSrc(url) {
+  if (!url) return null;
+  return url.startsWith("/") || url.startsWith("http") ? url : `/images/${url}`;
+}
+
+function downloadCSV(rows, filename) {
+  const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function playNotificationSound() {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -195,21 +209,6 @@ function playNotificationSound() {
     playTone(880, 0, 0.15);
     playTone(660, 0.18, 0.25);
   } catch (e) { console.error(e); }
-}
-
-function imgSrc(url) {
-  if (!url) return null;
-  return url.startsWith("/") || url.startsWith("http") ? url : `/images/${url}`;
-}
-
-function downloadCSV(rows, filename) {
-  const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 function LandingPage({ menu }) {
@@ -456,8 +455,9 @@ function OverviewPage({ orders }) {
   const cashTotal = orders.filter((o) => o.paymentMethod === "cash").reduce((s, o) => s + o.subtotal, 0);
   const upiTotal = orders.filter((o) => o.paymentMethod === "upi").reduce((s, o) => s + o.subtotal, 0);
   const cardTotal = orders.filter((o) => o.paymentMethod === "card").reduce((s, o) => s + o.subtotal, 0);
-  const pieData = [{ name: "Cash", value: cashTotal || 0.0001 }, { name: "UPI", value: upiTotal || 0.0001 }, { name: "Card", value: cardTotal || 0.0001 }];
-  const pieColors = [SAGE, COPPER, GOLD];
+  const onlineTotal = orders.filter((o) => o.paymentMethod === "online").reduce((s, o) => s + o.subtotal, 0);
+  const pieData = [{ name: "Cash", value: cashTotal || 0.0001 }, { name: "Online", value: onlineTotal || 0.0001 }, { name: "UPI", value: upiTotal || 0.0001 }, { name: "Card", value: cardTotal || 0.0001 }];
+  const pieColors = [SAGE, "#7a8fb5", COPPER, GOLD];
 
   const recent = [...orders].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
 
@@ -506,6 +506,7 @@ function OverviewPage({ orders }) {
           </ResponsiveContainer>
           <div className="flex justify-center gap-3 mt-1 flex-wrap">
             <div style={{ fontFamily: "Inter", color: SAGE }} className="text-xs">● Cash {CURRENCY}{cashTotal}</div>
+            <div style={{ fontFamily: "Inter", color: "#7a8fb5" }} className="text-xs">● Online {CURRENCY}{onlineTotal}</div>
             <div style={{ fontFamily: "Inter", color: COPPER }} className="text-xs">● UPI {CURRENCY}{upiTotal}</div>
             <div style={{ fontFamily: "Inter", color: GOLD }} className="text-xs">● Card {CURRENCY}{cardTotal}</div>
           </div>
@@ -551,6 +552,7 @@ function TicketCard({ order, now, onAdvance, onMarkPaid, canManagePayments }) {
           <span style={{ fontFamily: "Inter", color: order.paymentStatus === "paid" ? SAGE : CLAY }} className="text-[11px] font-semibold">{paymentLabel(order)}</span>
           {order.paymentStatus === "due" && (
             <button onClick={() => onMarkPaid(order.id)} style={{ color: SAGE, fontFamily: "Inter" }} className="text-[11px] font-semibold underline">Mark {order.paymentMethod === "online" ? "online" : order.paymentMethod === "upi" ? "UPI" : order.paymentMethod === "card" ? "card" : "cash"} received</button>
+          )}
         </div>
       )}
       {next && (<button onClick={() => onAdvance(order.id, next)} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="w-full mt-3 py-2 rounded-full text-xs font-semibold">{nextLabel}</button>)}
@@ -606,6 +608,7 @@ function PaymentsView({ orders, onMarkPaid }) {
   const cardTotal = orders.filter((o) => o.paymentMethod === "card").reduce((s, o) => s + o.subtotal, 0);
   const onlineTotal = orders.filter((o) => o.paymentMethod === "online").reduce((s, o) => s + o.subtotal, 0);
   const total = cashTotal + upiTotal + cardTotal + onlineTotal;
+
   const filtered = orders.filter((o) => {
     if (!search) return true;
     const q = search.toLowerCase();
@@ -815,6 +818,9 @@ function MenuManagementView({ menu, refreshMenu }) {
   const [uploading, setUploading] = useState(false);
   const categories = [...new Set(menu.map((m) => m.category))];
 
+  function openNew() { setEditing(null); setForm({ name: "", price: "", category: categories[0] || "Coffee", desc: "", imageUrl: "" }); setShowForm(true); }
+  function openEdit(item) { setEditing(item.id); setForm({ name: item.name, price: item.price, category: item.category, desc: item.desc, imageUrl: item.imageUrl || "" }); setShowForm(true); }
+
   async function handleFileUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -832,9 +838,6 @@ function MenuManagementView({ menu, refreshMenu }) {
       setUploading(false);
     }
   }
-
-  function openNew() { setEditing(null); setForm({ name: "", price: "", category: categories[0] || "Coffee", desc: "", imageUrl: "" }); setShowForm(true); }
-  function openEdit(item) { setEditing(item.id); setForm({ name: item.name, price: item.price, category: item.category, desc: item.desc, imageUrl: item.imageUrl || "" }); setShowForm(true); }
 
   async function save() {
     const payload = { name: form.name, price: Number(form.price), category: form.category, desc: form.desc, imageUrl: form.imageUrl };
@@ -1071,8 +1074,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
         <div className="max-w-md mx-auto text-center">
           <div style={{ background: SAGE }} className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 color="#fff" size={32} /></div>
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Order placed</h2>
-          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">Table {table} · {live?.paymentMethod === "upi" ? "Complete payment in your UPI app" : live?.paymentMethod === "card" ? "Pay by card at counter" : "Pay with cash at counter"}</p>
-          
+          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">Table {table} · {live?.paymentMethod === "online" ? "Paid online" : "Pay with cash at counter"}</p>
           <div className="mt-6 bg-white rounded-xl p-4 text-left" style={{ border: `1px solid ${GOLD}55` }}>
             <div className="flex items-center justify-between mb-2">
               <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs tracking-widest">#{confirmedId.slice(-5).toUpperCase()}</div>
@@ -1234,6 +1236,7 @@ export default function App() {
     if (staffRole && newCount > prevNewCountRef.current) playNotificationSound();
     prevNewCountRef.current = newCount;
   }, [orders, staffRole]);
+
   function logout() { localStorage.removeItem("staff_role"); setStaffRole(null); }
 
   const refresh = useCallback(async () => { setOrders(await fetchOrders()); }, []);
@@ -1288,4 +1291,4 @@ export default function App() {
       </div>
     </div>
   );
-}
+  }
