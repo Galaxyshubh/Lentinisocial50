@@ -135,10 +135,12 @@ function minutesAgo(ts, now) {
 
 function paymentLabel(order) {
   if (order.paymentStatus === "paid") {
+    if (order.paymentMethod === "online") return "Paid online";
     if (order.paymentMethod === "upi") return "Paid via UPI";
     if (order.paymentMethod === "card") return "Paid by card";
     return "Cash received";
   }
+  if (order.paymentMethod === "online") return "Online — processing";
   if (order.paymentMethod === "upi") return "UPI — unconfirmed";
   if (order.paymentMethod === "card") return "Card — unconfirmed";
   return "Cash due";
