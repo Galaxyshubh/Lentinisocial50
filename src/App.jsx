@@ -1043,7 +1043,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
         table, items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
         subtotal, paymentMethod: method, paymentStatus: "due", customerName: name || null, customerPhone: phone,
       });
-      if (method === "online") {
+            if (method === "online") {
         const returnUrl = `${window.location.origin}/order?table=${table}&order=${id}`;
         const res = await fetch("/api/create-order", {
           method: "POST",
@@ -1052,10 +1052,18 @@ function CustomerView({ table, menu, orders, now, refresh }) {
         });
         const data = await res.json();
         if (!res.ok || !data.payment_session_id) throw new Error(data.error || "Payment setup failed");
+        
+        // Initialize Cashfree instance matching your official documentation
         const cashfree = window.Cashfree({ mode: CASHFREE_MODE });
-        cashfree.checkout({ paymentSessionId: data.payment_session_id, redirectTarget: "_self" });
+        
+        // Opens the checkout interface cleanly in a modal layer overlaying your menu app
+        cashfree.checkout({ 
+          paymentSessionId: data.payment_session_id, 
+          redirectTarget: "_modal" 
+        });
         return;
       }
+
       await refresh();
       setConfirmedId(id); setStep("confirm"); setCart([]);
     } catch (e) {
