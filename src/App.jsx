@@ -631,7 +631,7 @@ function PaymentsView({ orders, onMarkPaid }) {
       </div>
       <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mb-5">Review all customer transactions.</p>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-5">
         <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
           <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Total Revenue</div>
           <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="text-xl font-bold">{CURRENCY}{total}</div>
@@ -639,6 +639,10 @@ function PaymentsView({ orders, onMarkPaid }) {
         <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
           <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Cash Total</div>
           <div style={{ fontFamily: "JetBrains Mono", color: SAGE }} className="text-xl font-bold">{CURRENCY}{cashTotal}</div>
+        </div>
+        <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
+          <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">Online Total</div>
+          <div style={{ fontFamily: "JetBrains Mono", color: "#7a8fb5" }} className="text-xl font-bold">{CURRENCY}{onlineTotal}</div>
         </div>
         <div style={{ background: "#fff", border: "1px solid #e2d8c3" }} className="rounded-xl p-4">
           <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px] uppercase mb-1">UPI Total</div>
@@ -1008,6 +1012,27 @@ function CustomerView({ table, menu, orders, now, refresh }) {
   const phoneValid = /^[0-9]{7,15}$/.test(phone.replace(/\D/g, ""));
   const nameValid = name.trim().length > 0;
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const returnedOrderId = params.get("order");
+    if (!returnedOrderId) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/verify-payment?orderId=${returnedOrderId}`);
+        const data = await res.json();
+        if (data.status === "PAID") {
+          await updateOrderRow(returnedOrderId, { paymentStatus: "paid" });
+        }
+      } catch (e) {
+        console.error(e);
+      }
+      await refresh();
+      setConfirmedId(returnedOrderId);
+      setStep("confirm");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function placeOrder(method) {
     setPlacing(true);
     try {
@@ -1015,12 +1040,21 @@ function CustomerView({ table, menu, orders, now, refresh }) {
         table, items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
         subtotal, paymentMethod: method, paymentStatus: "due", customerName: name || null, customerPhone: phone,
       });
+      if (method === "online") {
+        const returnUrl = `${window.location.origin}/order?table=${table}&order=${id}`;
+        const res = await fetch("/api/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: subtotal, customerName: name, customerPhone: phone, orderId: id, returnUrl }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.payment_session_id) throw new Error(data.error || "Payment setup failed");
+        const cashfree = window.Cashfree({ mode: CASHFREE_MODE });
+        cashfree.checkout({ paymentSessionId: data.payment_session_id, redirectTarget: "_self" });
+        return;
+      }
       await refresh();
       setConfirmedId(id); setStep("confirm"); setCart([]);
-      if (method === "upi") {
-        const upiLink = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(CAFE_NAME)}&am=${subtotal}&cu=INR&tn=${encodeURIComponent("Table " + table + " order")}`;
-        setTimeout(() => { window.location.href = upiLink; }, 400);
-      }
     } catch (e) {
       alert("Couldn't place the order — check your connection and try again.");
       console.error(e);
@@ -1038,12 +1072,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
           <div style={{ background: SAGE }} className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 color="#fff" size={32} /></div>
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Order placed</h2>
           <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">Table {table} · {live?.paymentMethod === "upi" ? "Complete payment in your UPI app" : live?.paymentMethod === "card" ? "Pay by card at counter" : "Pay with cash at counter"}</p>
-          {live?.paymentMethod === "upi" && live?.paymentStatus === "due" && (
-            <div className="mt-4">
-              <img src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(CAFE_NAME)}&am=${live.subtotal}&cu=INR&tn=${encodeURIComponent("Table " + table + " order")}`)}`} alt="Scan to pay via UPI" className="mx-auto rounded-lg" style={{ border: `1px solid ${GOLD}88` }} />
-              <p style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-1.5">Or scan this to pay directly</p>
-            </div>
-          )}
+          
           <div className="mt-6 bg-white rounded-xl p-4 text-left" style={{ border: `1px solid ${GOLD}55` }}>
             <div className="flex items-center justify-between mb-2">
               <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs tracking-widest">#{confirmedId.slice(-5).toUpperCase()}</div>
@@ -1089,11 +1118,8 @@ function CustomerView({ table, menu, orders, now, refresh }) {
           <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-xl font-semibold mb-4">Choose payment</h2>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name (required)" style={{ fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2.5 text-sm mb-3 bg-white" />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone number (required)" type="tel" style={{ fontFamily: "Inter", border: `1px solid ${GOLD}88` }} className="w-full rounded-lg px-3 py-2.5 text-sm mb-4 bg-white" />
-          <button onClick={() => setPayMethod("upi")} style={{ border: `2px solid ${payMethod === "upi" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
-            <Smartphone color={COPPER} size={20} /><div><div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay via UPI</div><div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Opens your UPI app · confirmed by staff</div></div>
-          </button>
-          <button onClick={() => setPayMethod("card")} style={{ border: `2px solid ${payMethod === "card" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
-            <CreditCard color={COPPER} size={20} /><div><div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay by card</div><div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Card machine at counter · confirmed by staff</div></div>
+          <button onClick={() => setPayMethod("online")} style={{ border: `2px solid ${payMethod === "online" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-3 text-left">
+            <Smartphone color={COPPER} size={20} /><div><div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Pay online</div><div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">UPI, card, or netbanking · confirmed automatically</div></div>
           </button>
           <button onClick={() => setPayMethod("cash")} style={{ border: `2px solid ${payMethod === "cash" ? COPPER : "#e2d8c3"}`, background: "#fff" }} className="w-full flex items-center gap-3 rounded-xl p-4 mb-6 text-left">
             <Banknote color={SAGE} size={20} /><div><div style={{ fontFamily: "Inter", color: INK }} className="text-sm font-semibold">Cash at counter</div><div style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Pay when your order arrives</div></div>
