@@ -13,9 +13,9 @@ export default async function handler(req, res) {
       ? CFEnvironment.PRODUCTION 
       : CFEnvironment.SANDBOX;
 
-    const request = {
-      order_id: orderId,
-      order_amount: Number(amount), // The SDK prefers numbers for amounts
+        const request = {
+      order_id: `${orderId}_${Date.now()}`,
+      order_amount: Number(amount),
       order_currency: "INR",
       customer_details: {
         customer_id: String(customerPhone).replace(/\D/g, "") || "guest_id",
