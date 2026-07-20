@@ -2,19 +2,18 @@ import { Cashfree, CFEnvironment } from "cashfree-pg";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
-  
+
   try {
     const { amount, customerName, customerPhone, orderId, returnUrl } = req.body;
-    
-    // 1. Initialize the SDK properly
+
     Cashfree.XClientId = process.env.CASHFREE_APP_ID;
     Cashfree.XClientSecret = process.env.CASHFREE_SECRET_KEY;
-    Cashfree.XEnvironment = process.env.CASHFREE_ENV === "production" 
-      ? CFEnvironment.PRODUCTION 
+    Cashfree.XEnvironment = process.env.CASHFREE_ENV === "production"
+      ? CFEnvironment.PRODUCTION
       : CFEnvironment.SANDBOX;
 
-        const request = {
-      order_id: `${orderId}_${Date.now()}`,
+    const request = {
+      order_id: String(orderId) + "_" + String(Date.now()),
       order_amount: Number(amount),
       order_currency: "INR",
       customer_details: {
@@ -26,10 +25,12 @@ export default async function handler(req, res) {
       order_meta: { return_url: returnUrl },
     };
 
-    // 2. Added await here so the server waits for Cashfree's response
     const response = await Cashfree.PGCreateOrder("2023-08-01", request);
-    
-    // 3. Send the session token back to your frontend
+
+    if (!response.data || !response.data.payment_session_id) {
+      return res.status(400).json({ error: "Failed to generate payment session ID" });
+    }
+
     res.status(200).json({ payment_session_id: response.data.payment_session_id });
   } catch (e) {
     res.status(400).json({ error: e.response ? e.response.data : e.message });
