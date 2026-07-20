@@ -319,12 +319,31 @@ function LandingPage({ menu }) {
                 style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
               <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone number" type="tel"
                 style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
-              <div className="grid grid-cols-2 gap-3">
-                <input required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} type="date"
-                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
-                <input required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} type="time"
-                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
+                            <div className="grid grid-cols-2 gap-3">
+                <input 
+                  required 
+                  value={form.date} 
+                  onChange={(e) => setForm({ ...form, date: e.target.value })} 
+                  type="text"
+                  onFocus={(e) => (e.target.type = "date")}
+                  onBlur={(e) => { if (!e.target.value) e.target.type = "text"; }}
+                  placeholder="Date"
+                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} 
+                  className="w-full rounded-lg px-3 py-2.5 text-sm" 
+                />
+                <input 
+                  required 
+                  value={form.time} 
+                  onChange={(e) => setForm({ ...form, time: e.target.value })} 
+                  type="text"
+                  onFocus={(e) => (e.target.type = "time")}
+                  onBlur={(e) => { if (!e.target.value) e.target.type = "text"; }}
+                  placeholder="Time"
+                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} 
+                  className="w-full rounded-lg px-3 py-2.5 text-sm" 
+                />
               </div>
+
               <input required min={1} value={form.partySize} onChange={(e) => setForm({ ...form, partySize: Number(e.target.value) })} type="number" placeholder="Party size"
                 style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
               <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder="Anything we should know? (optional)" rows={2}
