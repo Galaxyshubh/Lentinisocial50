@@ -13,17 +13,17 @@ import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentini Social 50";
 const CURRENCY = "₹";
-const CASHFREE_MODE = "sandbox"; // change to "production" when you go live
-const OWNER_PIN = "1234";
-const KITCHEN_PIN = "5678";
+const CASHFREE_MODE = "production"; // Changed from "sandbox"
+const OWNER_PIN = "198145";
+const KITCHEN_PIN = "198739";
 const STAFF_PATH = "/staff-k7m2qz";
 
 const CAFE_TAGLINE = "Coffee · Food · Conversations";
 const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Every cup is made to order, every dish made with care. Come sit a while.";
-const CAFE_ADDRESS = "123 Your Street, Your City";
+const CAFE_ADDRESS = "1D-72, NEAR COFFEIO, JAI NARAYAN VYAS COLONY, BIKANER [RAJ]-334001";
 const CAFE_HOURS = "Mon–Sun · 8:00 AM – 10:00 PM";
-const CAFE_PHONE = "+91 00000 00000";
-const CAFE_INSTAGRAM = "https://instagram.com/yourcafe";
+const CAFE_PHONE = "+91 97003-00837  " "+91 77928-18901";
+const CAFE_INSTAGRAM = "https://www.instagram.com/lentinisocial50?igsh=N2ZkczI3c2NqOThr";
 
 const INK = "#2A1B12";
 const PAPER = "#F1E8D6";
