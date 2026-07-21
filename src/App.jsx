@@ -1069,7 +1069,6 @@ function CustomerView({ table, menu, orders, now, refresh }) {
         setConfirmedId(id); setStep("confirm"); setCart([]);
         return;
       }
-
       // 2. PAY ONLINE FLOW
       if (method === "online") {
         const tempOrderId = "ORD_" + Date.now();
@@ -1087,35 +1086,53 @@ function CustomerView({ table, menu, orders, now, refresh }) {
         }
 
         const cashfree = window.Cashfree({ mode: CASHFREE_MODE });
+        const cfOrderId = data.cf_order_id;
 
         cashfree.checkout({ 
           paymentSessionId: data.payment_session_id, 
           redirectTarget: "_modal" 
         }).then(async (result) => {
-          // If customer cancels or closes modal, DO NOT create order!
           if (result.error) {
-            console.log("Payment canceled or failed:", result.error);
+            console.log("Payment modal closed or canceled:", result.error);
             setPlacing(false);
             return;
           }
 
-          // Verify status with server before inserting into database
-          const verifyRes = await fetch(`/api/verify-payment?orderId=${tempOrderId}`);
-          const verifyData = await verifyRes.json();
+          // Helper function to poll payment status up to 5 times (10 seconds total)
+          const verifyWithRetry = async (retriesLeft = 5) => {
+            try {
+              const verifyRes = await fetch(`/api/verify-payment?orderId=${cfOrderId}`);
+              const verifyData = await verifyRes.json();
 
-          if (verifyData.status === "PAID" || verifyData.status === "SUCCESS") {
-            const id = await insertOrder({
-              table, items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
-              subtotal, paymentMethod: "online", paymentStatus: "paid", customerName: name || null, customerPhone: phone,
-            });
-            await refresh();
-            setConfirmedId(id); setStep("confirm"); setCart([]);
-          } else {
-            alert("Payment was not completed. Order was not placed.");
-          }
-          setPlacing(false);
+              if (verifyData.status === "PAID" || verifyData.status === "SUCCESS") {
+                const id = await insertOrder({
+                  table, items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+                  subtotal, paymentMethod: "online", paymentStatus: "paid", customerName: name || null, customerPhone: phone,
+                });
+                await refresh();
+                setConfirmedId(id); setStep("confirm"); setCart([]);
+                setPlacing(false);
+                return;
+              }
+
+              if (retriesLeft > 0) {
+                // Wait 2 seconds and check status again
+                setTimeout(() => verifyWithRetry(retriesLeft - 1), 2000);
+              } else {
+                alert("Payment status unconfirmed or failed. If money was debited, please contact staff.");
+                setPlacing(false);
+              }
+            } catch (err) {
+              console.error("Verification error:", err);
+              setPlacing(false);
+            }
+          };
+
+          // Start checking status
+          verifyWithRetry();
         });
       }
+
     } catch (e) {
       alert("Couldn't place the order — check your connection and try again.");
       console.error(e);
