@@ -319,30 +319,31 @@ function LandingPage({ menu }) {
                 style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
               <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone number" type="tel"
                 style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
-                            <div className="grid grid-cols-2 gap-3">
-                <input 
-                  required 
-                  value={form.date} 
-                  onChange={(e) => setForm({ ...form, date: e.target.value })} 
-                  type="text"
-                  onFocus={(e) => (e.target.type = "date")}
-                  onBlur={(e) => { if (!e.target.value) e.target.type = "text"; }}
-                  placeholder="Date"
-                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} 
-                  className="w-full rounded-lg px-3 py-2.5 text-sm" 
-                />
-                <input 
-                  required 
-                  value={form.time} 
-                  onChange={(e) => setForm({ ...form, time: e.target.value })} 
-                  type="text"
-                  onFocus={(e) => (e.target.type = "time")}
-                  onBlur={(e) => { if (!e.target.value) e.target.type = "text"; }}
-                  placeholder="Time"
-                  style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} 
-                  className="w-full rounded-lg px-3 py-2.5 text-sm" 
-                />
+                <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label style={{ fontFamily: "Inter", color: GOLD }} className="text-[11px] block mb-1 font-medium">Select Date</label>
+                  <input 
+                    required 
+                    value={form.date} 
+                    onChange={(e) => setForm({ ...form, date: e.target.value })} 
+                    type="date"
+                    style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} 
+                    className="w-full rounded-lg px-3 py-2 text-sm" 
+                  />
+                </div>
+                <div>
+                  <label style={{ fontFamily: "Inter", color: GOLD }} className="text-[11px] block mb-1 font-medium">Select Time</label>
+                  <input 
+                    required 
+                    value={form.time} 
+                    onChange={(e) => setForm({ ...form, time: e.target.value })} 
+                    type="time"
+                    style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} 
+                    className="w-full rounded-lg px-3 py-2 text-sm" 
+                  />
+                </div>
               </div>
+
 
               <input required min={1} value={form.partySize} onChange={(e) => setForm({ ...form, partySize: Number(e.target.value) })} type="number" placeholder="Party size"
                 style={{ fontFamily: "Inter", background: "#3a2a1c", color: PAPER, border: "1px solid #4a3a2c" }} className="w-full rounded-lg px-3 py-2.5 text-sm" />
@@ -1055,41 +1056,73 @@ function CustomerView({ table, menu, orders, now, refresh }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function placeOrder(method) {
+    async function placeOrder(method) {
     setPlacing(true);
     try {
-      const id = await insertOrder({
-        table, items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
-        subtotal, paymentMethod: method, paymentStatus: "due", customerName: name || null, customerPhone: phone,
-      });
-            if (method === "online") {
-        const returnUrl = `${window.location.origin}/order?table=${table}&order=${id}`;
-        const res = await fetch("/api/create-order", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amount: subtotal, customerName: name, customerPhone: phone, orderId: id, returnUrl }),
+      // 1. CASH AT COUNTER FLOW
+      if (method === "cash") {
+        const id = await insertOrder({
+          table, items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+          subtotal, paymentMethod: "cash", paymentStatus: "due", customerName: name || null, customerPhone: phone,
         });
-        const data = await res.json();
-        if (!res.ok || !data.payment_session_id) throw new Error(data.error || "Payment setup failed");
-        
-        // Initialize Cashfree instance matching your official documentation
-        const cashfree = window.Cashfree({ mode: CASHFREE_MODE });
-        
-        // Opens the checkout interface cleanly in a modal layer overlaying your menu app
-        cashfree.checkout({ 
-          paymentSessionId: data.payment_session_id, 
-          redirectTarget: "_modal" 
-        });
+        await refresh();
+        setConfirmedId(id); setStep("confirm"); setCart([]);
         return;
       }
 
-      await refresh();
-      setConfirmedId(id); setStep("confirm"); setCart([]);
+      // 2. PAY ONLINE FLOW
+      if (method === "online") {
+        const tempOrderId = "ORD_" + Date.now();
+        const returnUrl = `${window.location.origin}/order?table=${table}`;
+        
+        const res = await fetch("/api/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: subtotal, customerName: name, customerPhone: phone, orderId: tempOrderId, returnUrl }),
+        });
+        const data = await res.json();
+        
+        if (!res.ok || !data.payment_session_id) {
+          throw new Error(data.error || "Payment setup failed");
+        }
+
+        const cashfree = window.Cashfree({ mode: CASHFREE_MODE });
+
+        cashfree.checkout({ 
+          paymentSessionId: data.payment_session_id, 
+          redirectTarget: "_modal" 
+        }).then(async (result) => {
+          // If customer cancels or closes modal, DO NOT create order!
+          if (result.error) {
+            console.log("Payment canceled or failed:", result.error);
+            setPlacing(false);
+            return;
+          }
+
+          // Verify status with server before inserting into database
+          const verifyRes = await fetch(`/api/verify-payment?orderId=${tempOrderId}`);
+          const verifyData = await verifyRes.json();
+
+          if (verifyData.status === "PAID" || verifyData.status === "SUCCESS") {
+            const id = await insertOrder({
+              table, items: detailed.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+              subtotal, paymentMethod: "online", paymentStatus: "paid", customerName: name || null, customerPhone: phone,
+            });
+            await refresh();
+            setConfirmedId(id); setStep("confirm"); setCart([]);
+          } else {
+            alert("Payment was not completed. Order was not placed.");
+          }
+          setPlacing(false);
+        });
+      }
     } catch (e) {
       alert("Couldn't place the order — check your connection and try again.");
       console.error(e);
-    } finally { setPlacing(false); }
+      setPlacing(false);
+    }
   }
+
 
   if (step === "confirm" && confirmedId) {
     const live = orders.find((o) => o.id === confirmedId);
