@@ -16,7 +16,7 @@ const CURRENCY = "₹";
 const CASHFREE_MODE = "production"; // Changed from "sandbox"
 const OWNER_PIN = "198145";
 const KITCHEN_PIN = "198739";
-const STAFF_PATH = "f/staff-k7m2qz";
+const STAFF_PATH = "/staff-k7m2qz";
 
 const CAFE_TAGLINE = "Coffee · Food · Conversations";
 const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Every cup is made to order, every dish made with care. Come sit a while.";
