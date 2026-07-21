@@ -16,7 +16,7 @@ const CURRENCY = "₹";
 const CASHFREE_MODE = "production"; // Changed from "sandbox"
 const OWNER_PIN = "198145";
 const KITCHEN_PIN = "198739";
-const STAFF_PATH = "/staff-k7m2qz";
+const STAFF_PATH = "f/staff-k7m2qz";
 
 const CAFE_TAGLINE = "Coffee · Food · Conversations";
 const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Every cup is made to order, every dish made with care. Come sit a while.";
@@ -24,6 +24,7 @@ const CAFE_ADDRESS = "1D-72, NEAR COFFEIO, JAI NARAYAN VYAS COLONY, BIKANER [RAJ
 const CAFE_HOURS = "Mon–Sun · 8:00 AM – 10:00 PM";
 const CAFE_PHONE = "+91 97003-00837, +91 77928-18901";
 const CAFE_INSTAGRAM = "https://www.instagram.com/lentinisocial50?igsh=N2ZkczI3c2NqOThr";
+const CAFE_GSTIN = "08AXIPS9659Q2Z1";
 
 const INK = "#2A1B12";
 const PAPER = "#F1E8D6";
@@ -147,34 +148,46 @@ function paymentLabel(order) {
 
 function generateBillPDF(order, cafeName) {
   const doc = new jsPDF();
-  let y = 40;
+  let y = 30;
   doc.setFont("helvetica", "bold"); doc.setFontSize(18);
-  doc.text(cafeName, 40, y); y += 25;
-  doc.setFont("helvetica", "normal"); doc.setFontSize(10);
-  doc.text(`Order #${order.id.slice(-5).toUpperCase()}`, 40, y); y += 15;
-  doc.text(`Date: ${new Date(order.createdAt).toLocaleString()}`, 40, y); y += 15;
-  doc.text(`Table: ${order.table}`, 40, y); y += 15;
-  doc.text(`Customer: ${order.customerName || "-"}`, 40, y); y += 15;
-  doc.text(`Phone: ${order.customerPhone || "-"}`, 40, y); y += 20;
-  doc.line(40, y, 555, y); y += 20;
+  doc.text(cafeName, 40, y); y += 18;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+  doc.text(`GSTIN/HST: ${CAFE_GSTIN}`, 40, y); y += 14;
+  doc.text(`Address: ${CAFE_ADDRESS}`, 40, y); y += 20;
+  doc.line(40, y, 555, y); y += 18;
+
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+  doc.text(`Order #${order.id.slice(-5).toUpperCase()}`, 40, y); y += 14;
+  doc.setFont("helvetica", "normal");
+  doc.text(`Date: ${new Date(order.createdAt).toLocaleString()}`, 40, y); y += 14;
+  doc.text(`Table: ${order.table}`, 40, y); y += 14;
+  doc.text(`Customer: ${order.customerName || "-"} (${order.customerPhone || "-"})`, 40, y); y += 20;
+  
+  doc.line(40, y, 555, y); y += 18;
   doc.setFont("helvetica", "bold");
-  doc.text("Item", 40, y); doc.text("Qty", 340, y); doc.text("Price", 410, y); doc.text("Total", 490, y);
+  doc.text("Item", 40, y); doc.text("Qty", 320, y); doc.text("Price", 400, y); doc.text("Total", 480, y);
   y += 15; doc.setFont("helvetica", "normal");
+
   order.items.forEach((i) => {
     doc.text(i.name, 40, y);
-    doc.text(String(i.qty), 340, y);
-    doc.text(`Rs.${i.price}`, 410, y);
-    doc.text(`Rs.${i.price * i.qty}`, 490, y);
+    doc.text(String(i.qty), 320, y);
+    doc.text(`Rs.${i.price}`, 400, y);
+    doc.text(`Rs.${i.price * i.qty}`, 480, y);
     y += 16;
   });
+
   y += 8; doc.line(40, y, 555, y); y += 20;
   doc.setFont("helvetica", "bold"); doc.setFontSize(12);
-  doc.text(`Total: Rs.${order.subtotal}`, 400, y); y += 20;
+  doc.text(`Grand Total: Rs.${order.subtotal}`, 380, y); y += 22;
+
   doc.setFontSize(10); doc.setFont("helvetica", "normal");
-  doc.text(`Payment method: ${order.paymentMethod.toUpperCase()}`, 40, y); y += 15;
-  doc.text(`Payment status: ${order.paymentStatus === "paid" ? "PAID" : "PENDING"}`, 40, y); y += 25;
-  doc.setFontSize(9); doc.text("Thank you for visiting!", 40, y);
-  doc.save(`bill-${order.id.slice(-5).toUpperCase()}.pdf`);
+  doc.text(`Payment Method: ${order.paymentMethod.toUpperCase()}`, 40, y); y += 14;
+  doc.text(`Payment Status: ${order.paymentStatus === "paid" ? "PAID / CONFIRMED" : "PENDING"}`, 40, y); y += 25;
+
+  doc.setFontSize(9); doc.text("Thank you for dining with us at Lentini Social 50!", 40, y);
+  doc.save(`Invoice-${order.id.slice(-5).toUpperCase()}.pdf`);
+}
+doc.save(`bill-${order.id.slice(-5).toUpperCase()}.pdf`);
 }
 
 function imgSrc(url) {
@@ -1141,7 +1154,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
   }
 
 
-  if (step === "confirm" && confirmedId) {
+    if (step === "confirm" && confirmedId) {
     const live = orders.find((o) => o.id === confirmedId);
     const status = live?.status || "new";
     const steps = ["new", "preparing", "ready", "served"];
@@ -1149,34 +1162,77 @@ function CustomerView({ table, menu, orders, now, refresh }) {
     return (
       <div style={{ background: PAPER, minHeight: "100vh" }} className="px-4 py-8">
         <div className="max-w-md mx-auto text-center">
-          <div style={{ background: SAGE }} className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 color="#fff" size={32} /></div>
-          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Order placed</h2>
-          <p style={{ fontFamily: "Inter", color: FADE }} className="text-sm mt-1">Table {table} · {live?.paymentMethod === "online" ? "Paid online" : "Pay with cash at counter"}</p>
-          <div className="mt-6 bg-white rounded-xl p-4 text-left" style={{ border: `1px solid ${GOLD}55` }}>
-            <div className="flex items-center justify-between mb-2">
-              <div style={{ fontFamily: "JetBrains Mono", color: COPPER }} className="text-xs tracking-widest">#{confirmedId.slice(-5).toUpperCase()}</div>
-              <span style={{ background: live?.paymentStatus === "paid" ? `${SAGE}1A` : `${CLAY}1A`, color: live?.paymentStatus === "paid" ? SAGE : CLAY, fontFamily: "Inter" }} className="text-[10px] font-bold px-2 py-1 rounded-full uppercase">
-                {live?.paymentStatus === "paid" ? "Paid" : "Payment Pending"}
+          <div style={{ background: SAGE }} className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3 shadow-md">
+            <CheckCircle2 color="#fff" size={32} />
+          </div>
+          <h2 style={{ fontFamily: "Fraunces", color: INK }} className="text-2xl font-semibold">Payment Confirmed!</h2>
+          <p style={{ fontFamily: "Inter", color: FADE }} className="text-xs mt-1">Table {table} · Order Sent to Kitchen</p>
+
+          {/* ITEMISED TAX INVOICE CARD */}
+          <div className="mt-5 bg-white rounded-2xl p-5 text-left shadow-sm" style={{ border: `1px solid ${GOLD}55` }}>
+            <div className="flex items-center justify-between pb-3 mb-3" style={{ borderBottom: `1px dashed ${GOLD}88` }}>
+              <div>
+                <div style={{ fontFamily: "Fraunces", color: INK }} className="text-base font-bold">{CAFE_NAME}</div>
+                <div style={{ fontFamily: "Inter", color: FADE }} className="text-[10px]">GSTIN/HST: {CAFE_GSTIN}</div>
+              </div>
+              <span style={{ background: live?.paymentStatus === "paid" ? `${SAGE}22` : `${CLAY}22`, color: live?.paymentStatus === "paid" ? SAGE : CLAY, fontFamily: "Inter" }} className="text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider">
+                {live?.paymentStatus === "paid" ? "PAID ONLINE" : "CASH DUE"}
               </span>
             </div>
-            <div style={{ fontFamily: "Inter", color: FADE }} className="text-xs mb-2">{live?.customerName} · {live?.customerPhone}</div>
-            {live?.items.map((i) => (<div key={i.id} style={{ fontFamily: "Inter", color: INK }} className="flex justify-between text-sm py-1"><span>{i.qty}× {i.name}</span><span style={{ fontFamily: "JetBrains Mono" }}>{CURRENCY}{i.price * i.qty}</span></div>))}
-            <div style={{ borderTop: `1px dashed ${GOLD}88`, fontFamily: "JetBrains Mono", color: INK }} className="flex justify-between text-sm font-semibold pt-2 mt-2"><span style={{ fontFamily: "Inter" }}>Total</span><span>{CURRENCY}{live?.subtotal}</span></div>
+
+            <div className="flex items-center justify-between mb-3" style={{ fontFamily: "Inter", color: FADE }}>
+              <div className="text-xs">Order <span style={{ fontFamily: "JetBrains Mono", color: COPPER, fontWeight: "bold" }}>#{confirmedId.slice(-5).toUpperCase()}</span></div>
+              <div className="text-[11px]">{live?.createdAt ? new Date(live.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ""}</div>
+            </div>
+
+            <div style={{ fontFamily: "Inter", color: INK }} className="text-xs font-medium mb-3">
+              Customer: {live?.customerName || "Guest"} ({live?.customerPhone || "-"})
+            </div>
+
+            {/* ITEM BREAKDOWN TABLE */}
+            <div className="space-y-2 py-2" style={{ borderTop: "1px solid #f2edd2", borderBottom: "1px solid #f2edd2" }}>
+              {live?.items.map((i) => (
+                <div key={i.id} style={{ fontFamily: "Inter", color: INK }} className="flex justify-between text-xs">
+                  <span>{i.qty}× {i.name}</span>
+                  <span style={{ fontFamily: "JetBrains Mono", color: INK }}>{CURRENCY}{i.price * i.qty}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* TOTAL AMOUNT */}
+            <div style={{ fontFamily: "JetBrains Mono", color: INK }} className="flex justify-between text-base font-bold pt-3 mt-1">
+              <span style={{ fontFamily: "Inter" }}>Total Amount</span>
+              <span style={{ color: COPPER }}>{CURRENCY}{live?.subtotal}</span>
+            </div>
           </div>
-          <button onClick={() => generateBillPDF(live, CAFE_NAME)} style={{ border: `1.5px solid ${COPPER}`, color: COPPER, fontFamily: "Inter" }} className="mt-3 w-full py-2.5 rounded-full text-sm font-semibold">
-            Download bill (PDF)
+
+          {/* DOWNLOAD BILL BUTTON */}
+          <button onClick={() => generateBillPDF(live, CAFE_NAME)} style={{ background: COPPER, color: "#fff", fontFamily: "Inter" }} className="mt-4 w-full py-3 rounded-full text-sm font-semibold flex items-center justify-center gap-2 shadow-md hover:opacity-95 transition-opacity">
+            <Download size={16} /> Download Bill (PDF)
           </button>
-          <div className="mt-6 flex justify-between">
+
+          {/* LIVE ORDER PROGRESS TRACKER */}
+          <div className="mt-6 flex justify-between bg-white rounded-xl p-4 shadow-sm" style={{ border: "1px solid #e2d8c3" }}>
             {steps.map((s, i) => (
               <div key={s} className="flex-1 flex flex-col items-center">
-                <div style={{ background: i <= idx ? SAGE : "#e2d8c3", color: i <= idx ? "#fff" : FADE }} className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold">{i < idx ? <Check size={14} /> : i + 1}</div>
-                <span style={{ fontFamily: "Inter", color: i <= idx ? INK : FADE }} className="text-[10px] mt-1 capitalize">{STATUS_META[s].label}</span>
+                <div style={{ background: i <= idx ? SAGE : "#e2d8c3", color: i <= idx ? "#fff" : FADE }} className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold">
+                  {i < idx ? <Check size={12} /> : i + 1}
+                </div>
+                <span style={{ fontFamily: "Inter", color: i <= idx ? INK : FADE }} className="text-[10px] mt-1 capitalize font-medium">
+                  {STATUS_META[s].label}
+                </span>
               </div>
             ))}
           </div>
-          <button onClick={() => setShowGame(true)} style={{ background: SAGE, color: "#fff", fontFamily: "Inter" }} className="mt-4 w-full py-3 rounded-full text-sm font-medium">🎮 Play while you wait</button>
-          <button onClick={() => setStep("browse")} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="mt-3 w-full py-3 rounded-full text-sm font-medium">Order more from Table {table}</button>
+
+          <button onClick={() => setShowGame(true)} style={{ background: SAGE, color: "#fff", fontFamily: "Inter" }} className="mt-4 w-full py-3 rounded-full text-sm font-medium shadow-sm">
+            🎮 Play while you wait
+          </button>
+          <button onClick={() => setStep("browse")} style={{ background: INK, color: PAPER, fontFamily: "Inter" }} className="mt-3 w-full py-3 rounded-full text-sm font-medium">
+            Order more from Table {table}
+          </button>
         </div>
+
         {showGame && (
           <div style={{ background: "rgba(42,27,18,0.9)" }} className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
             <div className="relative">
@@ -1188,6 +1244,7 @@ function CustomerView({ table, menu, orders, now, refresh }) {
       </div>
     );
   }
+
 
   if (step === "pay") {
     return (
