@@ -187,8 +187,7 @@ function generateBillPDF(order, cafeName) {
   doc.setFontSize(9); doc.text("Thank you for dining with us at Lentini Social 50!", 40, y);
   doc.save(`Invoice-${order.id.slice(-5).toUpperCase()}.pdf`);
 }
-doc.save(`bill-${order.id.slice(-5).toUpperCase()}.pdf`);
-}
+
 
 function imgSrc(url) {
   if (!url) return null;
