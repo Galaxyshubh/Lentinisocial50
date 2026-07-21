@@ -25,13 +25,17 @@ export default async function handler(req, res) {
       order_meta: { return_url: returnUrl },
     };
 
-    const response = await Cashfree.PGCreateOrder("2023-08-01", request);
+        const response = await Cashfree.PGCreateOrder("2023-08-01", request);
 
     if (!response.data || !response.data.payment_session_id) {
       return res.status(400).json({ error: "Failed to generate payment session ID" });
     }
 
-    res.status(200).json({ payment_session_id: response.data.payment_session_id });
+    res.status(200).json({ 
+      payment_session_id: response.data.payment_session_id,
+      cf_order_id: request.order_id 
+    });
+
   } catch (e) {
     res.status(400).json({ error: e.response ? e.response.data : e.message });
   }
