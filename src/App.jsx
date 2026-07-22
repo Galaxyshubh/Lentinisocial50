@@ -12,6 +12,8 @@ import SnakeGame from "./SnakeGame";
 import { supabase } from "./supabaseClient";
 
 const CAFE_NAME = "Lentini Social 50";
+const LEGAL_BUSINESS_NAME = "Lentini Social 40"; // Exactly as written on your FSSAI certificate
+
 const CURRENCY = "₹";
 const CASHFREE_MODE = "production"; // Changed from "sandbox"
 const OWNER_PIN = "198145";
@@ -378,7 +380,18 @@ function LandingPage({ menu }) {
           <a href={CAFE_INSTAGRAM} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 mt-4 transition-opacity hover:opacity-70"><Instagram size={16} color={COPPER} /><span style={{ fontFamily: "Inter", color: COPPER }} className="text-sm underline">Follow us</span></a>
         </div>
       </div>
-      <div className="px-6 py-8 text-center"><p style={{ fontFamily: "Inter", color: FADE }} className="text-xs">Dining in? Scan the QR code on your table to order.</p></div>
+            <div className="px-6 py-8 text-center border-t border-[#e2d8c3]">
+        <p style={{ fontFamily: "Inter", color: INK }} className="text-xs font-semibold mb-1">
+          {CAFE_NAME} is operated by <span className="underline">{LEGAL_BUSINESS_NAME}</span>
+        </p>
+        <p style={{ fontFamily: "Inter", color: FADE }} className="text-[11px] mb-2">
+          FSSAI License No: {CAFE_GSTIN ? "Registered" : "Available on request"} | Legal Entity: {LEGAL_BUSINESS_NAME}
+        </p>
+        <p style={{ fontFamily: "Inter", color: FADE }} className="text-xs">
+          Dining in? Scan the QR code on your table to order.
+        </p>
+      </div>
+
     </div>
   );
 }
