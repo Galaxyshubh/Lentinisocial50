@@ -24,7 +24,7 @@ const CAFE_TAGLINE = "Coffee · Food · Conversations";
 const CAFE_ABOUT = "We're a neighborhood cafe serving fresh coffee, all-day breakfast, and honest food in a space made for lingering. Every cup is made to order, every dish made with care. Come sit a while.";
 const CAFE_ADDRESS = "1D-72, NEAR COFFEIO, JAI NARAYAN VYAS COLONY, BIKANER [RAJ]-334001";
 const CAFE_HOURS = "Mon–Sun · 8:00 AM – 10:00 PM";
-const CAFE_PHONE = "+91 97003-00837, +91 77928-18901";
+const CAFE_PHONE = "+919700300837, +919982008817";
 const CAFE_INSTAGRAM = "https://www.instagram.com/lentinisocial50?igsh=N2ZkczI3c2NqOThr";
 const CAFE_GSTIN = "08AXIPS9659Q2Z1";
 
